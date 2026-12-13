@@ -4,6 +4,8 @@ const list = document.getElementById("profiles");
 const result = document.getElementById("result");
 const autoToggle = document.getElementById("auto");
 
+const FALLBACK_COLORS = ["#f9c6d3", "#c6e2ff", "#c8efd4", "#dcccff", "#ffd8b8", "#fff1b0", "#f3c9f0", "#dde8c8"];
+
 let profiles = [];
 let activeProfileId = null;
 
@@ -31,6 +33,12 @@ async function fill(profile) {
   for (const button of list.querySelectorAll("button")) button.disabled = false;
 }
 
+function textColorFor(hex) {
+  const [r, g, b] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255);
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.55 ? "#2f2a33" : "#ffffff";
+}
+
 function render() {
   if (profiles.length === 0) {
     const empty = document.createElement("p");
@@ -40,12 +48,17 @@ function render() {
     return;
   }
   list.replaceChildren(
-    ...profiles.map((profile) => {
+    ...profiles.map((profile, index) => {
       const button = document.createElement("button");
       button.type = "button";
       const isActive = profile.id === activeProfileId;
-      button.className = isActive ? "primary" : "primary secondary";
-      button.textContent = profiles.length === 1 ? "Fill this page" : `Fill as ${profile.name}`;
+      const color = /^#[0-9a-f]{6}$/i.test(profile.color ?? "") ? profile.color : FALLBACK_COLORS[index % FALLBACK_COLORS.length];
+      button.className = isActive && profiles.length > 1 ? "profile-button active" : "profile-button";
+      button.style.setProperty("--c", color);
+      button.style.setProperty("--fg", textColorFor(color));
+      const label = document.createElement("span");
+      label.textContent = profiles.length === 1 ? "Fill this page" : profile.name;
+      button.append(label);
       if (isActive && profiles.length > 1) {
         const tag = document.createElement("span");
         tag.className = "tag";

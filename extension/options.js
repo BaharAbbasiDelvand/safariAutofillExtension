@@ -93,6 +93,17 @@ const SECTIONS = [
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
+const PALETTE = [
+  { color: "#f9c6d3", name: "Pink" },
+  { color: "#c6e2ff", name: "Sky" },
+  { color: "#c8efd4", name: "Mint" },
+  { color: "#dcccff", name: "Lavender" },
+  { color: "#ffd8b8", name: "Peach" },
+  { color: "#fff1b0", name: "Butter" },
+  { color: "#f3c9f0", name: "Lilac" },
+  { color: "#dde8c8", name: "Sage" },
+];
+
 const form = document.getElementById("profile");
 const statusEl = document.getElementById("status");
 const customList = document.getElementById("custom-list");
@@ -101,6 +112,7 @@ const resumeName = document.getElementById("resume-name");
 const resumeRemove = document.getElementById("resume-remove");
 const profileSelect = document.getElementById("profile-select");
 const nameInput = document.getElementById("profile-name");
+const swatches = document.getElementById("swatches");
 
 let profiles = [];
 let editingId = null;
@@ -129,6 +141,7 @@ function normalize(data) {
   return {
     id: typeof data?.id === "string" && data.id ? data.id : newId(),
     name: String(data?.name ?? "").trim() || "Untitled",
+    color: /^#[0-9a-f]{6}$/i.test(data?.color ?? "") ? data.color.toLowerCase() : null,
     fields: data?.fields && typeof data.fields === "object" ? { ...data.fields } : {},
     custom: Array.isArray(data?.custom)
       ? data.custom
@@ -192,6 +205,40 @@ function renderResume() {
   resumeRemove.hidden = !resume;
 }
 
+function nextColor() {
+  const used = new Set(profiles.map((item) => item.color));
+  return (PALETTE.find((swatch) => !used.has(swatch.color)) ?? PALETTE[profiles.length % PALETTE.length]).color;
+}
+
+function setColor(color) {
+  current().color = color;
+  renderSwatches();
+  scheduleSave();
+}
+
+function renderSwatches() {
+  const selected = current().color;
+  const isPreset = PALETTE.some((swatch) => swatch.color === selected);
+  const buttons = PALETTE.map((swatch) => {
+    const button = el("button", {
+      type: "button",
+      class: "swatch",
+      role: "radio",
+      title: swatch.name,
+      "aria-label": swatch.name,
+      "aria-checked": String(swatch.color === selected),
+      style: `background: ${swatch.color}`,
+    });
+    button.addEventListener("click", () => setColor(swatch.color));
+    return button;
+  });
+  const picker = el("input", { type: "color", "aria-label": "Custom color" });
+  picker.value = selected ?? PALETTE[0].color;
+  picker.addEventListener("input", () => setColor(picker.value.toLowerCase()));
+  const custom = el("label", { class: isPreset ? "custom-color" : "custom-color selected" }, [picker, "Custom"]);
+  swatches.replaceChildren(...buttons, custom);
+}
+
 function renderProfileSelect() {
   profileSelect.replaceChildren(
     ...profiles.map((item) => {
@@ -208,6 +255,7 @@ function render() {
   editingId = profile.id;
   renderProfileSelect();
   nameInput.value = profile.name;
+  renderSwatches();
   for (const field of form.querySelectorAll("[name]")) field.value = profile.fields[field.name] ?? "";
   renderCustom();
   renderResume();
@@ -302,7 +350,7 @@ profileSelect.addEventListener("change", async () => {
 });
 
 document.getElementById("profile-new").addEventListener("click", () =>
-  addProfile(normalize({ name: `Profile ${profiles.length + 1}` })),
+  addProfile(normalize({ name: `Profile ${profiles.length + 1}`, color: nextColor() })),
 );
 
 document.getElementById("profile-duplicate").addEventListener("click", async () => {
@@ -310,6 +358,7 @@ document.getElementById("profile-duplicate").addEventListener("click", async () 
   const copy = normalize(structuredClone(current()));
   copy.id = newId();
   copy.name = `${current().name} copy`;
+  copy.color = nextColor();
   await addProfile(copy);
 });
 
@@ -349,7 +398,10 @@ document.getElementById("import").addEventListener("change", async (event) => {
     if (!list?.length) throw new Error("No profiles in file");
     await save();
     const imported = list.map((item) => normalize({ ...item, id: undefined }));
-    profiles.push(...imported);
+    for (const item of imported) {
+      if (!item.color) item.color = nextColor();
+      profiles.push(item);
+    }
     editingId = imported[0].id;
     render();
     await save();
@@ -369,11 +421,15 @@ async function load() {
   const migrating = profiles.length === 0 && data.profile;
   if (migrating) profiles = [normalize({ ...data.profile, name: "Default" })];
   if (profiles.length === 0) profiles = [normalize({ name: "Default" })];
+  const needsColor = profiles.some((item) => !item.color);
+  profiles.forEach((item, index) => {
+    if (!item.color) item.color = PALETTE[index % PALETTE.length].color;
+  });
   activeProfileId = profiles.some((item) => item.id === data.activeProfileId) ? data.activeProfileId : profiles[0].id;
   editingId = activeProfileId;
   render();
+  if (migrating || needsColor) await save();
   if (migrating) {
-    await save();
     await store.remove("profile");
   }
 }

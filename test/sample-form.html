@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sample job application</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 24px auto; }
+    .row { margin: 12px 0; }
+    label, .application-label, legend { display: block; font-size: 14px; margin-bottom: 4px; }
+    input[type=text], input[type=email], input[type=tel], input[type=url], select, textarea { width: 100%; padding: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Sample job application</h1>
+  <p>Mixes the field styles used by Greenhouse, Lever and Workday. Open with ?run to fill on load.</p>
+
+  <form>
+    <div class="row"><label for="first_name">First Name *</label><input type="text" id="first_name" name="first_name" required></div>
+    <div class="row"><label for="last_name">Last Name *</label><input type="text" id="last_name" name="last_name" required></div>
+    <div class="row"><label for="email">Email *</label><input type="text" id="email" name="email" required></div>
+    <div class="row"><label for="phone">Phone</label><input type="tel" id="phone" name="phone"></div>
+
+    <div class="row">
+      <div class="application-label">Full name</div>
+      <div class="application-field"><input type="text" name="name"></div>
+    </div>
+    <div class="row">
+      <div class="application-label">LinkedIn URL</div>
+      <div class="application-field"><input type="text" name="urls[LinkedIn]"></div>
+    </div>
+    <div class="row">
+      <div class="application-label">GitHub URL</div>
+      <div class="application-field"><input type="text" name="urls[GitHub]"></div>
+    </div>
+    <div class="row">
+      <div class="application-label">Current company</div>
+      <div class="application-field"><input type="text" name="org"></div>
+    </div>
+
+    <div class="row"><input type="text" data-automation-id="addressSection_city" aria-label="City"></div>
+    <div class="row"><input type="text" data-automation-id="addressSection_postalCode" placeholder="Postal Code"></div>
+
+    <div class="row">
+      <label for="country">Country</label>
+      <select id="country" name="country">
+        <option value="">Select...</option>
+        <option value="US">United States</option>
+        <option value="CA">Canada</option>
+      </select>
+    </div>
+
+    <div class="row"><label for="location">Location (City)</label><input type="text" id="location" name="job_application[location]"></div>
+
+    <fieldset class="row">
+      <legend>Will you now or in the future require visa sponsorship? *</legend>
+      <label><input type="radio" name="q_sponsor" value="1" required> Yes</label>
+      <label><input type="radio" name="q_sponsor" value="0"> No</label>
+    </fieldset>
+
+    <div class="row">
+      <label for="auth">Are you legally authorized to work in Canada? *</label>
+      <select id="auth" name="q_auth" required>
+        <option value="">--</option>
+        <option>Yes</option>
+        <option>No</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="gender">Gender</label>
+      <select id="gender" name="gender">
+        <option value="">Please select</option>
+        <option>Male</option>
+        <option>Female</option>
+        <option>Decline To Self Identify</option>
+      </select>
+    </div>
+
+    <div class="row"><label for="resume">Resume/CV *</label><input type="file" id="resume" name="resume" required></div>
+    <div class="row"><label for="cover_letter_text">Cover Letter</label><textarea id="cover_letter_text" name="cover_letter_text"></textarea></div>
+    <div class="row"><label for="why">Why do you want to work at our company? *</label><textarea id="why" name="q_why" required></textarea></div>
+    <div class="row"><label for="company_story">Tell us about a project at your current company</label><textarea id="company_story" name="q_story"></textarea></div>
+    <div class="row"><label for="hear">How did you hear about us? *</label><input type="text" id="hear" name="q_hear" required></div>
+    <div class="row"><label for="website">Website</label><input type="url" id="website" name="website" value="https://already-typed.example"></div>
+  </form>
+
+  <script src="shim.js"></script>
+  <script src="../content.js"></script>
+  <script>
+    if (location.search.includes("run")) runFill();
+  </script>
+</body>
+</html>

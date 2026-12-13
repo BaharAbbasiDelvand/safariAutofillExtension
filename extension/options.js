@@ -2,13 +2,18 @@ const api = globalThis.browser ?? globalThis.chrome;
 
 const store = api?.storage?.local
   ? {
-      get: (key) => api.storage.local.get(key),
+      get: (keys) => api.storage.local.get(keys),
       set: (items) => api.storage.local.set(items),
+      remove: (keys) => api.storage.local.remove(keys),
     }
   : {
-      get: async (key) => ({ [key]: JSON.parse(localStorage.getItem(key) ?? "null") }),
+      get: async (keys) =>
+        Object.fromEntries(keys.map((key) => [key, JSON.parse(localStorage.getItem(key) ?? "null") ?? undefined])),
       set: async (items) => {
         for (const [key, value] of Object.entries(items)) localStorage.setItem(key, JSON.stringify(value));
+      },
+      remove: async (keys) => {
+        for (const key of [keys].flat()) localStorage.removeItem(key);
       },
     };
 
@@ -94,9 +99,21 @@ const customList = document.getElementById("custom-list");
 const resumeInput = document.getElementById("resume-input");
 const resumeName = document.getElementById("resume-name");
 const resumeRemove = document.getElementById("resume-remove");
+const profileSelect = document.getElementById("profile-select");
+const nameInput = document.getElementById("profile-name");
 
-let profile = normalize(null);
+let profiles = [];
+let editingId = null;
+let activeProfileId = null;
 let saveTimer;
+
+function current() {
+  return profiles.find((item) => item.id === editingId) ?? profiles[0];
+}
+
+function newId() {
+  return crypto.randomUUID();
+}
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -110,6 +127,8 @@ function el(tag, attrs = {}, children = []) {
 
 function normalize(data) {
   return {
+    id: typeof data?.id === "string" && data.id ? data.id : newId(),
+    name: String(data?.name ?? "").trim() || "Untitled",
     fields: data?.fields && typeof data.fields === "object" ? { ...data.fields } : {},
     custom: Array.isArray(data?.custom)
       ? data.custom
@@ -164,21 +183,39 @@ function customRow(item = { match: "", answer: "" }) {
 }
 
 function renderCustom() {
-  customList.replaceChildren(...profile.custom.map(customRow));
+  customList.replaceChildren(...current().custom.map(customRow));
 }
 
 function renderResume() {
-  resumeName.textContent = profile.resume ? profile.resume.name : "No file yet";
-  resumeRemove.hidden = !profile.resume;
+  const { resume } = current();
+  resumeName.textContent = resume ? resume.name : "No file yet";
+  resumeRemove.hidden = !resume;
+}
+
+function renderProfileSelect() {
+  profileSelect.replaceChildren(
+    ...profiles.map((item) => {
+      const option = el("option", { value: item.id, text: item.name });
+      option.selected = item.id === editingId;
+      return option;
+    }),
+  );
+  document.getElementById("profile-delete").disabled = profiles.length < 2;
 }
 
 function render() {
+  const profile = current();
+  editingId = profile.id;
+  renderProfileSelect();
+  nameInput.value = profile.name;
   for (const field of form.querySelectorAll("[name]")) field.value = profile.fields[field.name] ?? "";
   renderCustom();
   renderResume();
 }
 
 function collect() {
+  const profile = current();
+  profile.name = nameInput.value.trim() || "Untitled";
   profile.fields = Object.fromEntries(
     [...form.querySelectorAll("[name]")].map((field) => [field.name, field.value.trim()]),
   );
@@ -197,8 +234,9 @@ function setStatus(text) {
 async function save() {
   clearTimeout(saveTimer);
   collect();
+  if (!profiles.some((item) => item.id === activeProfileId)) activeProfileId = profiles[0].id;
   try {
-    await store.set({ profile });
+    await store.set({ profiles, activeProfileId });
     setStatus("Saved");
   } catch (error) {
     setStatus("Couldn't save");
@@ -221,6 +259,16 @@ function readAsDataUrl(file) {
   });
 }
 
+async function addProfile(profile) {
+  await save();
+  profiles.push(profile);
+  editingId = profile.id;
+  render();
+  await save();
+  nameInput.focus();
+  nameInput.select();
+}
+
 resumeInput.addEventListener("change", async () => {
   const file = resumeInput.files[0];
   resumeInput.value = "";
@@ -229,13 +277,13 @@ resumeInput.addEventListener("change", async () => {
     setStatus("Resume must be under 5 MB");
     return;
   }
-  profile.resume = { name: file.name, type: file.type || "application/pdf", dataUrl: await readAsDataUrl(file) };
+  current().resume = { name: file.name, type: file.type || "application/pdf", dataUrl: await readAsDataUrl(file) };
   renderResume();
   await save();
 });
 
 resumeRemove.addEventListener("click", async () => {
-  profile.resume = null;
+  current().resume = null;
   renderResume();
   await save();
 });
@@ -246,10 +294,47 @@ document.getElementById("custom-add").addEventListener("click", () => {
   row.querySelector("input").focus();
 });
 
+profileSelect.addEventListener("change", async () => {
+  const nextId = profileSelect.value;
+  await save();
+  editingId = nextId;
+  render();
+});
+
+document.getElementById("profile-new").addEventListener("click", () =>
+  addProfile(normalize({ name: `Profile ${profiles.length + 1}` })),
+);
+
+document.getElementById("profile-duplicate").addEventListener("click", async () => {
+  collect();
+  const copy = normalize(structuredClone(current()));
+  copy.id = newId();
+  copy.name = `${current().name} copy`;
+  await addProfile(copy);
+});
+
+document.getElementById("profile-delete").addEventListener("click", async () => {
+  if (profiles.length < 2) return;
+  const profile = current();
+  if (!confirm(`Delete the "${profile.name}" profile? This can't be undone.`)) return;
+  clearTimeout(saveTimer);
+  profiles = profiles.filter((item) => item.id !== profile.id);
+  editingId = profiles[0].id;
+  render();
+  await save();
+  setStatus("Deleted");
+});
+
+nameInput.addEventListener("input", () => {
+  const option = profileSelect.querySelector(`option[value="${CSS.escape(editingId)}"]`);
+  if (option) option.textContent = nameInput.value.trim() || "Untitled";
+  scheduleSave();
+});
+
 document.getElementById("export").addEventListener("click", async () => {
   await save();
-  const blob = new Blob([JSON.stringify(profile, null, 2)], { type: "application/json" });
-  const link = el("a", { href: URL.createObjectURL(blob), download: "profile.json" });
+  const blob = new Blob([JSON.stringify({ version: 2, profiles }, null, 2)], { type: "application/json" });
+  const link = el("a", { href: URL.createObjectURL(blob), download: "profiles.json" });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
@@ -259,12 +344,18 @@ document.getElementById("import").addEventListener("change", async (event) => {
   event.target.value = "";
   if (!file) return;
   try {
-    profile = normalize(JSON.parse(await file.text()));
+    const data = JSON.parse(await file.text());
+    const list = Array.isArray(data?.profiles) ? data.profiles : data?.fields ? [data] : null;
+    if (!list?.length) throw new Error("No profiles in file");
+    await save();
+    const imported = list.map((item) => normalize({ ...item, id: undefined }));
+    profiles.push(...imported);
+    editingId = imported[0].id;
     render();
     await save();
-    setStatus("Imported");
+    setStatus(`Imported ${imported.length} profile${imported.length === 1 ? "" : "s"}`);
   } catch {
-    setStatus("That file isn't a valid profile");
+    setStatus("That file isn't a valid profile export");
   }
 });
 
@@ -272,8 +363,20 @@ form.addEventListener("input", scheduleSave);
 customList.addEventListener("input", scheduleSave);
 window.addEventListener("pagehide", save);
 
-buildForm();
-store.get("profile").then(({ profile: stored }) => {
-  profile = normalize(stored);
+async function load() {
+  const data = await store.get(["profiles", "activeProfileId", "profile"]);
+  profiles = Array.isArray(data.profiles) ? data.profiles.map(normalize) : [];
+  const migrating = profiles.length === 0 && data.profile;
+  if (migrating) profiles = [normalize({ ...data.profile, name: "Default" })];
+  if (profiles.length === 0) profiles = [normalize({ name: "Default" })];
+  activeProfileId = profiles.some((item) => item.id === data.activeProfileId) ? data.activeProfileId : profiles[0].id;
+  editingId = activeProfileId;
   render();
-});
+  if (migrating) {
+    await save();
+    await store.remove("profile");
+  }
+}
+
+buildForm();
+load();

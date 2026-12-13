@@ -28,6 +28,28 @@ button {
 
 .primary:disabled { opacity: 0.6; cursor: default; }
 
+#profiles {
+  display: grid;
+  gap: 6px;
+}
+
+.primary.secondary {
+  color: inherit;
+  background: transparent;
+  border: 1px solid #2f6f4f;
+}
+
+.primary .tag {
+  margin-left: 6px;
+  font-weight: 400;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.empty {
+  margin: 0;
+}
+
 #result {
   margin: 0;
   min-height: 1em;

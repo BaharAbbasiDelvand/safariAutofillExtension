@@ -93,6 +93,7 @@ const RULES = [
 const TEXTAREA_KEYS = new Set(["coverLetter", "address", "custom"]);
 
 const processed = new WeakSet();
+const ours = new WeakMap();
 
 function normalize(text) {
   return String(text ?? "")
@@ -239,40 +240,56 @@ function radioLabel(radio) {
   );
 }
 
+function userOwns(el, currentValue) {
+  return Boolean(currentValue) && ours.get(el) !== currentValue;
+}
+
 function fillText(el, value) {
-  if (el.value.trim()) return "skip";
+  const currentValue = el.value;
+  if (currentValue.trim() && userOwns(el, currentValue)) return "skip";
+  if (currentValue === value) return "same";
   setValue(el, value);
-  return el.value ? "filled" : "miss";
+  if (!el.value) return "miss";
+  ours.set(el, el.value);
+  return "filled";
 }
 
 function fillSelect(el, value) {
-  if (el.value && el.selectedIndex > 0) return "skip";
+  const currentValue = el.selectedIndex > 0 ? el.value : "";
+  if (userOwns(el, currentValue)) return "skip";
   const option = pickOption(
     [...el.options].filter((node) => !node.disabled).map((node) => ({ text: node.text, value: node.value })),
     value,
   );
   if (!option) return "miss";
+  if (option.value === currentValue) return "same";
   setValue(el, option.value);
+  ours.set(el, el.value);
   return "filled";
 }
 
 function fillRadio(group, value) {
-  if (group.some((radio) => radio.checked)) return "skip";
+  const checked = group.find((radio) => radio.checked) ?? null;
+  if (checked && ours.get(group[0]) !== checked) return "skip";
   const option = pickOption(
     group.map((radio) => ({ text: radioLabel(radio), value: radio.value, node: radio })),
     value,
   );
   if (!option) return "miss";
+  if (option.node === checked) return "same";
   option.node.click();
   if (!option.node.checked) {
     option.node.checked = true;
     option.node.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  ours.set(group[0], option.node);
   return "filled";
 }
 
 function attachFile(el, resume) {
-  if (el.files?.length) return "skip";
+  const currentFile = el.files?.[0];
+  if (currentFile && ours.get(el) !== currentFile.name) return "skip";
+  if (currentFile?.name === resume.name) return "same";
   try {
     const base64 = resume.dataUrl.slice(resume.dataUrl.indexOf(",") + 1);
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -281,7 +298,9 @@ function attachFile(el, resume) {
     el.files = transfer.files;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
-    return el.files.length ? "filled" : "miss";
+    if (!el.files.length) return "miss";
+    ours.set(el, resume.name);
+    return "filled";
   } catch (error) {
     console.warn("Resume Autofill: couldn't attach resume", error);
     return "miss";
@@ -293,6 +312,20 @@ function apply(el, group, value) {
   if (group) return fillRadio(group, value);
   if (el.tagName === "SELECT") return fillSelect(el, value);
   return fillText(el, value);
+}
+
+function clearOwned(el, group) {
+  if (group || el.type === "file") return false;
+  const currentValue = el.tagName === "SELECT" ? (el.selectedIndex > 0 ? el.value : "") : el.value;
+  if (!currentValue || ours.get(el) !== currentValue) return false;
+  if (el.tagName === "SELECT") {
+    el.selectedIndex = 0;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  } else {
+    setValue(el, "");
+  }
+  ours.delete(el);
+  return true;
 }
 
 function isEmpty(el, group) {
@@ -355,16 +388,28 @@ function toast(message) {
   setTimeout(() => host.remove(), 8000);
 }
 
-function summary({ filled, check }) {
+function summary({ filled, check, profileName }) {
   const parts = [];
-  parts.push(filled ? `Filled ${filled} field${filled === 1 ? "" : "s"} (green).` : "Nothing new to fill.");
+  const as = profileName ? ` as ${profileName}` : "";
+  parts.push(filled ? `Filled ${filled} field${filled === 1 ? "" : "s"}${as} (green).` : "Nothing new to fill.");
   if (check) parts.push(`${check} need${check === 1 ? "s" : ""} you (amber).`);
   else if (filled) parts.push("Give them a quick look before submitting.");
   return parts.join(" ");
 }
 
-async function run(manual) {
-  const { profile } = await api.storage.local.get("profile");
+async function pickProfile(profileId) {
+  const data = await api.storage.local.get(["profiles", "activeProfileId", "profile"]);
+  const list = Array.isArray(data.profiles) ? data.profiles : [];
+  return (
+    list.find((item) => item.id === profileId) ??
+    list.find((item) => item.id === data.activeProfileId) ??
+    list[0] ??
+    (data.profile ? { ...data.profile, name: "Default" } : null)
+  );
+}
+
+async function run(manual, profileId) {
+  const profile = await pickProfile(profileId);
   const elements = [...document.querySelectorAll(FIELD_SELECTOR)];
   if (!profile?.fields) return { found: elements.length > 0, noProfile: true, filled: 0, check: 0 };
 
@@ -388,10 +433,17 @@ async function run(manual) {
     found += 1;
     const info = describe(el, group);
     const match = resolve(el, info, profile);
-    const outcome = match?.value ? apply(el, group, match.value) : "none";
+    let outcome = "none";
+    if (match?.value) outcome = apply(el, group, match.value);
+    else if (manual && clearOwned(el, group)) outcome = "cleared";
     const target = markTarget(el, group);
 
-    if (outcome === "filled") {
+    if (outcome === "cleared") target.classList.remove("ra-filled");
+
+    if (outcome === "same") {
+      target.classList.remove("ra-check");
+      target.classList.add("ra-filled");
+    } else if (outcome === "filled") {
       filled += 1;
       processed.add(el);
       target.classList.remove("ra-check");
@@ -402,7 +454,7 @@ async function run(manual) {
     }
   }
 
-  return { found: found > 0, noProfile: false, filled, check };
+  return { found: found > 0, noProfile: false, filled, check, profileName: profile.name ?? "" };
 }
 
 function clearCheck(event) {
@@ -414,11 +466,11 @@ document.addEventListener("change", clearCheck, true);
 
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type !== "ra-fill") return false;
-  run(true).then((result) => {
+  run(true, message.profileId).then((result) => {
     const isTop = window === window.top;
     if (result.noProfile) {
       if (isTop) {
-        toast("Set up your profile first: click the extension icon, then Edit profile.");
+        toast("Set up a profile first: click the extension icon, then Edit profiles.");
         sendResponse(result);
       }
       return;

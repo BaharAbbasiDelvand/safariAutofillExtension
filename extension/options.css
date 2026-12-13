@@ -35,9 +35,10 @@ header {
   top: 0;
   z-index: 1;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   padding: 16px 32px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
@@ -48,6 +49,16 @@ h1 { margin: 0; font-size: 20px; }
 
 .actions { display: flex; align-items: center; gap: 8px; }
 #status { color: var(--muted); font-size: 13px; min-width: 60px; text-align: right; }
+
+.profile-bar {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-bar label { font-size: 13px; color: var(--muted); }
+.profile-bar select { width: auto; min-width: 200px; }
 
 main {
   max-width: 860px;

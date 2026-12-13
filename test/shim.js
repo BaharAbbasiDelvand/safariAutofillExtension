@@ -1,4 +1,6 @@
-const TEST_PROFILE = {
+const FRONTEND = {
+  id: "frontend",
+  name: "Frontend",
   fields: {
     firstName: "Jane",
     lastName: "Doe",
@@ -41,10 +43,21 @@ const TEST_PROFILE = {
   },
 };
 
+const DATA = structuredClone(FRONTEND);
+DATA.id = "data";
+DATA.name = "Data";
+DATA.fields.currentTitle = "Data Analyst";
+DATA.fields.coverLetter = "";
+DATA.fields.gender = "";
+DATA.custom = [{ match: "why do you want", answer: "I love turning data into decisions." }];
+DATA.resume = { ...FRONTEND.resume, name: "Jane_Doe_Data_Resume.pdf" };
+
+const TEST_STORAGE = { profiles: [FRONTEND, DATA], activeProfileId: "frontend", settings: { autoFill: false } };
+
 window.browser = {
   storage: {
     local: {
-      get: async () => ({ profile: TEST_PROFILE, settings: { autoFill: false } }),
+      get: async (keys) => Object.fromEntries([keys].flat().map((key) => [key, TEST_STORAGE[key]])),
       set: async () => {},
     },
   },
@@ -57,7 +70,7 @@ window.browser = {
   },
 };
 
-window.runFill = () =>
+window.runFill = (profileId) =>
   new Promise((resolve) => {
-    window.raListener({ type: "ra-fill" }, {}, resolve);
+    window.raListener({ type: "ra-fill", profileId }, {}, resolve);
   });

@@ -3,24 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Resume Autofill — Profile</title>
+  <title>Resume Autofill — Profiles</title>
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
   <header>
     <div>
-      <h1>Your application profile</h1>
-      <p class="sub">Fill this in once. Changes save automatically and stay on this Mac.</p>
+      <h1>Your application profiles</h1>
+      <p class="sub">One profile per kind of job. Changes save automatically and stay on this Mac.</p>
     </div>
     <div class="actions">
       <span id="status" role="status"></span>
-      <button type="button" id="export">Export</button>
+      <button type="button" id="export">Export all</button>
       <label class="button" for="import">Import</label>
       <input type="file" id="import" accept="application/json,.json" hidden>
+    </div>
+    <div class="profile-bar">
+      <label for="profile-select">Editing</label>
+      <select id="profile-select"></select>
+      <button type="button" id="profile-new">New</button>
+      <button type="button" id="profile-duplicate">Duplicate</button>
+      <button type="button" id="profile-delete">Delete</button>
     </div>
   </header>
 
   <main>
+    <fieldset>
+      <legend>Profile name</legend>
+      <p class="note">Shown on the popup's fill button, e.g. Frontend, Data, Product.</p>
+      <input type="text" id="profile-name" autocomplete="off">
+    </fieldset>
+
     <fieldset>
       <legend>Resume file</legend>
       <p class="note">Gets attached to resume upload fields. PDF works best. Max 5 MB.</p>

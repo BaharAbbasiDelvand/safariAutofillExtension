@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resume Autofill — Profile</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Your application profile</h1>
+      <p class="sub">Fill this in once. Changes save automatically and stay on this Mac.</p>
+    </div>
+    <div class="actions">
+      <span id="status" role="status"></span>
+      <button type="button" id="export">Export</button>
+      <label class="button" for="import">Import</label>
+      <input type="file" id="import" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <main>
+    <fieldset>
+      <legend>Resume file</legend>
+      <p class="note">Gets attached to resume upload fields. PDF works best. Max 5 MB.</p>
+      <div class="resume">
+        <span id="resume-name">No file yet</span>
+        <label class="button" for="resume-input">Choose file</label>
+        <input type="file" id="resume-input" accept=".pdf,.doc,.docx,application/pdf" hidden>
+        <button type="button" id="resume-remove" hidden>Remove</button>
+      </div>
+    </fieldset>
+
+    <form id="profile" autocomplete="off"></form>
+
+    <fieldset>
+      <legend>Custom answers</legend>
+      <p class="note">For questions that repeat across applications. If a field's question contains the words on the left, it gets the answer on the right.</p>
+      <div id="custom-list"></div>
+      <button type="button" id="custom-add">Add answer</button>
+    </fieldset>
+  </main>
+
+  <script src="options.js"></script>
+</body>
+</html>

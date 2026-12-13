@@ -3,7 +3,7 @@
   "name": "Resume Autofill",
   "version": "0.1.0",
   "description": "Fills job application forms from a profile you save once.",
-  "permissions": ["storage", "activeTab"],
+  "permissions": ["storage", "unlimitedStorage", "activeTab"],
   "action": {
     "default_popup": "popup.html",
     "default_title": "Resume Autofill"

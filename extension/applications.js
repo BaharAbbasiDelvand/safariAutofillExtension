@@ -16,6 +16,7 @@ const STATUSES = [
 
 let state = { applications: [], profiles: [] };
 let filter = "all";
+let renderPending = false;
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -105,14 +106,53 @@ function statusSelect(item) {
   return select;
 }
 
+function inlineInput(item, field, placeholder, extraClass = "") {
+  const input = el("input", {
+    type: "text",
+    class: `inline ${extraClass}`.trim(),
+    placeholder,
+    "aria-label": `${placeholder} for ${item.company || "application"}`,
+  });
+  input.value = item[field] ?? "";
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") input.blur();
+    if (event.key === "Escape") {
+      input.value = item[field] ?? "";
+      input.blur();
+    }
+  });
+  input.addEventListener("change", () => {
+    const value = input.value.trim();
+    item[field] = value;
+    updateApplication(item.id, { [field]: value });
+  });
+  return input;
+}
+
+async function deleteApplication(item) {
+  if (!confirm(`Remove ${item.company || "this application"} from your tracker? This can't be undone.`)) return;
+  const { applications } = await api.storage.local.get("applications");
+  const list = (Array.isArray(applications) ? applications : []).filter((entry) => entry.id !== item.id);
+  await api.storage.local.set({ applications: list });
+}
+
 function row(item) {
   const href = safeUrl(item.url);
-  const company = item.company || "Unknown company";
+  const companyCell = el("div", { class: "company-cell" }, [inlineInput(item, "company", "Company", "strong")]);
+  if (href) {
+    companyCell.append(
+      el("a", { class: "icon", href, target: "_blank", rel: "noopener", title: "Open application", "aria-label": "Open application", text: "↗" }),
+    );
+  }
+  const remove = el("button", { type: "button", class: "icon", title: "Remove", "aria-label": `Remove ${item.company || "application"}`, text: "×" });
+  remove.addEventListener("click", () => deleteApplication(item));
   return el("tr", {}, [
-    el("td", { class: "company" }, [href ? el("a", { href, target: "_blank", rel: "noopener", text: company }) : company]),
-    el("td", { text: item.role || "" }),
+    el("td", { class: "company" }, [companyCell]),
+    el("td", {}, [inlineInput(item, "role", "Role")]),
     el("td", { class: "status-cell" }, [statusSelect(item)]),
+    el("td", { class: "notes" }, [inlineInput(item, "notes", "Add a note")]),
     el("td", { class: "date", text: formatDate(item.lastFilledAt) }),
+    el("td", { class: "actions" }, [remove]),
   ]);
 }
 
@@ -129,12 +169,23 @@ function groupSection(group) {
   dot.style.setProperty("--c", group.color);
   return el("section", { class: "group" }, [
     el("h2", {}, [dot, group.name, el("span", { class: "summary", text: summaryText(group.items) })]),
-    el("table", {}, [
+    el("div", { class: "table-wrap" }, [el("table", {}, [
       el("thead", {}, [
-        el("tr", {}, ["Company", "Role", "Status", "Filled"].map((heading) => el("th", { text: heading }))),
+        el(
+          "tr",
+          {},
+          [
+            ["Company", "company"],
+            ["Role", "role"],
+            ["Status", "status-cell"],
+            ["Notes", "notes"],
+            ["Filled", "date"],
+            ["", "actions"],
+          ].map(([heading, className]) => el("th", { class: className, text: heading })),
+        ),
       ]),
       el("tbody", {}, group.items.map(row)),
-    ]),
+    ])]),
   ]);
 }
 
@@ -167,10 +218,63 @@ function render() {
   groupsEl.replaceChildren(...groups.filter((group) => filter === "all" || group.key === filter).map(groupSection));
 }
 
+function isEditing() {
+  return document.activeElement?.classList?.contains("inline") ?? false;
+}
+
 async function load() {
   state = await api.storage.local.get(["applications", "profiles"]);
+  if (isEditing()) {
+    renderPending = true;
+    return;
+  }
   render();
 }
+
+function csvCell(value) {
+  let text = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function exportCsv() {
+  const groups = buildGroups().filter((group) => filter === "all" || group.key === filter);
+  const header = ["Company", "Role", "Profile", "Status", "Notes", "First filled", "Last filled", "Link"];
+  const lines = [header.map(csvCell).join(",")];
+  for (const group of groups) {
+    for (const item of group.items) {
+      lines.push(
+        [
+          item.company,
+          item.role,
+          group.name,
+          statusOf(item).label,
+          item.notes,
+          formatDate(item.firstFilledAt),
+          formatDate(item.lastFilledAt),
+          item.url,
+        ]
+          .map(csvCell)
+          .join(","),
+      );
+    }
+  }
+  const blob = new Blob([`\ufeff${lines.join("\r\n")}\r\n`], { type: "text/csv;charset=utf-8" });
+  const link = el("a", { href: URL.createObjectURL(blob), download: "applications.csv" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+document.getElementById("export").addEventListener("click", exportCsv);
+
+groupsEl.addEventListener("focusout", () => {
+  setTimeout(() => {
+    if (renderPending && !isEditing()) {
+      renderPending = false;
+      render();
+    }
+  }, 0);
+});
 
 api.storage.onChanged?.addListener((changes, area) => {
   if (area === "local" && (changes.applications || changes.profiles)) load();

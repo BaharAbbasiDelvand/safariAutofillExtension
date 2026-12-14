@@ -9,21 +9,12 @@
 <body>
   <header>
     <h1>Applications</h1>
-    <p class="sub">Every application you've filled, newest first.</p>
+    <p class="sub">Every application you've filled, grouped by the profile you used.</p>
+    <nav id="filters" class="filters" aria-label="Filter by profile"></nav>
   </header>
   <main>
     <p id="empty" class="empty" hidden>Nothing yet. Fill an application and it'll show up here.</p>
-    <table id="table" hidden>
-      <thead>
-        <tr>
-          <th>Company</th>
-          <th>Role</th>
-          <th>Profile</th>
-          <th>Filled</th>
-        </tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
+    <div id="groups"></div>
   </main>
   <script src="applications.js"></script>
 </body>

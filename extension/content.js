@@ -240,42 +240,62 @@ function radioLabel(radio) {
   );
 }
 
+const NOT_CORRECTABLE = new Set(["custom", "coverLetter", "resume"]);
+const URL_KEYS = new Set(["linkedin", "github", "portfolio", "website"]);
+
 function userOwns(el, currentValue) {
   return Boolean(currentValue) && ours.get(el) !== currentValue;
 }
 
-function fillText(el, value) {
+function equivalent(a, b, key) {
+  if (key === "phone") {
+    const digitsA = String(a).replace(/\D/g, "");
+    const digitsB = String(b).replace(/\D/g, "");
+    return Boolean(digitsA) && Boolean(digitsB) && (digitsA.endsWith(digitsB) || digitsB.endsWith(digitsA));
+  }
+  if (URL_KEYS.has(key)) {
+    const clean = (url) => String(url).trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+    return clean(a) === clean(b);
+  }
+  const clean = (text) => String(text).toLowerCase().replace(/\s+/g, " ").trim();
+  return clean(a) === clean(b);
+}
+
+function fillText(el, value, key, correct) {
   const currentValue = el.value;
-  if (currentValue.trim() && userOwns(el, currentValue)) return "skip";
-  if (currentValue === value) return "same";
+  const owned = currentValue.trim() && userOwns(el, currentValue);
+  if (owned && !correct) return "skip";
+  if (currentValue === value || (owned && equivalent(currentValue, value, key))) return "same";
   setValue(el, value);
   if (!el.value) return "miss";
   ours.set(el, el.value);
-  return "filled";
+  return owned ? "corrected" : "filled";
 }
 
-function fillSelect(el, value) {
+function fillSelect(el, value, correct) {
   const currentValue = el.selectedIndex > 0 ? el.value : "";
-  if (userOwns(el, currentValue)) return "skip";
+  const owned = userOwns(el, currentValue);
+  if (owned && !correct) return "skip";
   const option = pickOption(
     [...el.options].filter((node) => !node.disabled).map((node) => ({ text: node.text, value: node.value })),
     value,
   );
-  if (!option) return "miss";
+  if (!option) return owned ? "skip" : "miss";
   if (option.value === currentValue) return "same";
   setValue(el, option.value);
   ours.set(el, el.value);
-  return "filled";
+  return owned ? "corrected" : "filled";
 }
 
-function fillRadio(group, value) {
+function fillRadio(group, value, correct) {
   const checked = group.find((radio) => radio.checked) ?? null;
-  if (checked && ours.get(group[0]) !== checked) return "skip";
+  const owned = Boolean(checked) && ours.get(group[0]) !== checked;
+  if (owned && !correct) return "skip";
   const option = pickOption(
     group.map((radio) => ({ text: radioLabel(radio), value: radio.value, node: radio })),
     value,
   );
-  if (!option) return "miss";
+  if (!option) return owned ? "skip" : "miss";
   if (option.node === checked) return "same";
   option.node.click();
   if (!option.node.checked) {
@@ -283,7 +303,7 @@ function fillRadio(group, value) {
     option.node.dispatchEvent(new Event("change", { bubbles: true }));
   }
   ours.set(group[0], option.node);
-  return "filled";
+  return owned ? "corrected" : "filled";
 }
 
 function attachFile(el, resume) {
@@ -307,11 +327,21 @@ function attachFile(el, resume) {
   }
 }
 
-function apply(el, group, value) {
+function apply(el, group, { key, value }, manual) {
+  const correct = manual && !NOT_CORRECTABLE.has(key);
   if (el.type === "file") return attachFile(el, value);
-  if (group) return fillRadio(group, value);
-  if (el.tagName === "SELECT") return fillSelect(el, value);
-  return fillText(el, value);
+  if (group) return fillRadio(group, value, correct);
+  if (el.tagName === "SELECT") return fillSelect(el, value, correct);
+  return fillText(el, value, key, correct);
+}
+
+function currentDisplay(el, group) {
+  if (group) {
+    const checked = group.find((radio) => radio.checked);
+    return checked ? radioLabel(checked).trim() : "";
+  }
+  if (el.tagName === "SELECT") return el.selectedIndex > 0 ? el.options[el.selectedIndex].text.trim() : "";
+  return el.value;
 }
 
 function clearOwned(el, group) {
@@ -348,6 +378,16 @@ function markTarget(el, group) {
   return node ?? el;
 }
 
+function unmarkCorrected(target) {
+  if (!target.hasAttribute("data-ra-was")) return;
+  const originalTitle = target.getAttribute("data-ra-title");
+  if (originalTitle) target.setAttribute("title", originalTitle);
+  else target.removeAttribute("title");
+  target.removeAttribute("data-ra-was");
+  target.removeAttribute("data-ra-title");
+  target.classList.remove("ra-corrected");
+}
+
 function ensureStyles() {
   if (document.getElementById("ra-styles")) return;
   const style = document.createElement("style");
@@ -355,6 +395,7 @@ function ensureStyles() {
   style.textContent = `
     .ra-filled { outline: 2px solid #2f9e5b !important; outline-offset: 2px !important; }
     .ra-check { outline: 2px dashed #d99a00 !important; outline-offset: 2px !important; }
+    .ra-corrected { outline: 2px solid #3d7be0 !important; outline-offset: 2px !important; }
   `;
   (document.head ?? document.documentElement).append(style);
 }
@@ -388,12 +429,14 @@ function toast(message) {
   setTimeout(() => host.remove(), 8000);
 }
 
-function summary({ filled, check, profileName }) {
-  const parts = [];
+function summary({ filled, corrected = 0, check, profileName }) {
   const as = profileName ? ` as ${profileName}` : "";
-  parts.push(filled ? `Filled ${filled} field${filled === 1 ? "" : "s"}${as} (green).` : "Nothing new to fill.");
+  const parts = [];
+  if (filled) parts.push(`Filled ${filled} field${filled === 1 ? "" : "s"}${as} (green).`);
+  if (corrected) parts.push(`Corrected ${corrected} that didn't match your profile (blue, hover to see the old value).`);
+  if (!filled && !corrected) parts.push("Nothing new to fill.");
   if (check) parts.push(`${check} need${check === 1 ? "s" : ""} you (amber).`);
-  else if (filled) parts.push("Give them a quick look before submitting.");
+  else if (filled || corrected) parts.push("Give them a quick look before submitting.");
   return parts.join(" ");
 }
 
@@ -417,6 +460,7 @@ async function run(manual, profileId) {
   const seenRadioNames = new Set();
   let found = 0;
   let filled = 0;
+  let corrected = 0;
   let check = 0;
 
   for (const el of elements) {
@@ -433,14 +477,24 @@ async function run(manual, profileId) {
     found += 1;
     const info = describe(el, group);
     const match = resolve(el, info, profile);
+    const previous = currentDisplay(el, group);
     let outcome = "none";
-    if (match?.value) outcome = apply(el, group, match.value);
+    if (match?.value) outcome = apply(el, group, match, manual);
     else if (manual && clearOwned(el, group)) outcome = "cleared";
     const target = markTarget(el, group);
 
+    if (outcome === "cleared" || outcome === "filled") unmarkCorrected(target);
     if (outcome === "cleared") target.classList.remove("ra-filled");
 
-    if (outcome === "same") {
+    if (outcome === "corrected") {
+      corrected += 1;
+      processed.add(el);
+      target.classList.remove("ra-check", "ra-filled");
+      target.classList.add("ra-corrected");
+      if (!target.hasAttribute("data-ra-was")) target.setAttribute("data-ra-title", target.getAttribute("title") ?? "");
+      target.setAttribute("data-ra-was", previous);
+      target.setAttribute("title", `Resume Autofill changed this from: ${previous}`);
+    } else if (outcome === "same") {
       target.classList.remove("ra-check");
       target.classList.add("ra-filled");
     } else if (outcome === "filled") {
@@ -454,7 +508,7 @@ async function run(manual, profileId) {
     }
   }
 
-  return { found: found > 0, noProfile: false, filled, check, profileName: profile.name ?? "" };
+  return { found: found > 0, noProfile: false, filled, corrected, check, profileName: profile.name ?? "" };
 }
 
 function clearCheck(event) {

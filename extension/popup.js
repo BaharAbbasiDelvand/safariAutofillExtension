@@ -12,7 +12,10 @@ let activeProfileId = null;
 function describe(response, name) {
   if (!response) return "No form fields found on this page.";
   if (response.noProfile) return "Set up a profile first.";
-  const parts = [response.filled ? `Filled ${response.filled} as ${name}.` : "Nothing new to fill."];
+  const parts = [];
+  if (response.filled) parts.push(`Filled ${response.filled} as ${name}.`);
+  if (response.corrected) parts.push(`Corrected ${response.corrected}.`);
+  if (!response.filled && !response.corrected) parts.push("Nothing new to fill.");
   if (response.check) parts.push(`${response.check} need${response.check === 1 ? "s" : ""} you.`);
   return parts.join(" ");
 }

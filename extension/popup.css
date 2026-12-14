@@ -78,6 +78,35 @@ button {
   background: rgba(255, 255, 255, 0.6);
 }
 
+.mini {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.mini:hover { color: var(--text); border-color: var(--muted); }
+
+.count:empty { display: none; }
+
+.count {
+  min-width: 16px;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--text);
+  background: var(--line);
+  border-radius: 999px;
+}
+
 #result {
   margin: 0;
   color: var(--muted);

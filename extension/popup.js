@@ -79,12 +79,19 @@ autoToggle.addEventListener("change", async () => {
   await api.storage.local.set({ settings: { ...settings, autoFill: autoToggle.checked } });
 });
 
+document.getElementById("applications").addEventListener("click", async () => {
+  await api.tabs.create({ url: api.runtime.getURL("applications.html") });
+  window.close();
+});
+
 document.getElementById("edit").addEventListener("click", () => {
   api.runtime.openOptionsPage();
   window.close();
 });
 
-api.storage.local.get(["profiles", "activeProfileId", "profile", "settings"]).then((data) => {
+api.storage.local.get(["profiles", "activeProfileId", "profile", "settings", "applications"]).then((data) => {
+  const appCount = Array.isArray(data.applications) ? data.applications.length : 0;
+  document.getElementById("app-count").textContent = appCount ? String(appCount) : "";
   profiles = Array.isArray(data.profiles) ? data.profiles : data.profile ? [{ ...data.profile, id: "legacy", name: "Default" }] : [];
   activeProfileId = profiles.some((profile) => profile.id === data.activeProfileId)
     ? data.activeProfileId

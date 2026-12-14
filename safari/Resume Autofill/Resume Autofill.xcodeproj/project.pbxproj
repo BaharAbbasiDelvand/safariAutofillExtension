@@ -23,6 +23,9 @@
 		D934259730CF1B640068BC1E /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = D934258F30CF1B640068BC1E /* manifest.json */; };
 		D934259830CF1B640068BC1E /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = D934259030CF1B640068BC1E /* options.html */; };
 		D934259930CF1B640068BC1E /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = D934259130CF1B640068BC1E /* popup.css */; };
+		B52A3E0B9BC23160FB1F9FAE /* applications.js in Resources */ = {isa = PBXBuildFile; fileRef = 604F3CCC0B953F2C9908F5D0 /* applications.js */; };
+		7A0795171A944E377C0AD490 /* applications.css in Resources */ = {isa = PBXBuildFile; fileRef = 72C3159D4AA8837A9373180C /* applications.css */; };
+		059D8FDA88D409BAF56D8D56 /* applications.html in Resources */ = {isa = PBXBuildFile; fileRef = 9B4480ECF5823FBA7F7884C9 /* applications.html */; };
 		D934259A30CF1B640068BC1E /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = D934259230CF1B640068BC1E /* content.js */; };
 		D934259B30CF1B640068BC1E /* options.css in Resources */ = {isa = PBXBuildFile; fileRef = D934259330CF1B640068BC1E /* options.css */; };
 /* End PBXBuildFile section */
@@ -69,6 +72,9 @@
 		D934258F30CF1B640068BC1E /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = ../../../extension/manifest.json; sourceTree = "<group>"; };
 		D934259030CF1B640068BC1E /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = options.html; path = ../../../extension/options.html; sourceTree = "<group>"; };
 		D934259130CF1B640068BC1E /* popup.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = popup.css; path = ../../../extension/popup.css; sourceTree = "<group>"; };
+		604F3CCC0B953F2C9908F5D0 /* applications.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = applications.js; path = ../../../extension/applications.js; sourceTree = "<group>"; };
+		72C3159D4AA8837A9373180C /* applications.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = applications.css; path = ../../../extension/applications.css; sourceTree = "<group>"; };
+		9B4480ECF5823FBA7F7884C9 /* applications.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = applications.html; path = ../../../extension/applications.html; sourceTree = "<group>"; };
 		D934259230CF1B640068BC1E /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = content.js; path = ../../../extension/content.js; sourceTree = "<group>"; };
 		D934259330CF1B640068BC1E /* options.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = options.css; path = ../../../extension/options.css; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -148,6 +154,9 @@
 				D934258F30CF1B640068BC1E /* manifest.json */,
 				D934259030CF1B640068BC1E /* options.html */,
 				D934259130CF1B640068BC1E /* popup.css */,
+				604F3CCC0B953F2C9908F5D0 /* applications.js */,
+				72C3159D4AA8837A9373180C /* applications.css */,
+				9B4480ECF5823FBA7F7884C9 /* applications.html */,
 				D934259230CF1B640068BC1E /* content.js */,
 				D934259330CF1B640068BC1E /* options.css */,
 			);
@@ -248,6 +257,9 @@
 				D934259730CF1B640068BC1E /* manifest.json in Resources */,
 				D934259430CF1B640068BC1E /* popup.js in Resources */,
 				D934259930CF1B640068BC1E /* popup.css in Resources */,
+				B52A3E0B9BC23160FB1F9FAE /* applications.js in Resources */,
+				7A0795171A944E377C0AD490 /* applications.css in Resources */,
+				059D8FDA88D409BAF56D8D56 /* applications.html in Resources */,
 				D934259830CF1B640068BC1E /* options.html in Resources */,
 				D934259630CF1B640068BC1E /* options.js in Resources */,
 				D934259A30CF1B640068BC1E /* content.js in Resources */,

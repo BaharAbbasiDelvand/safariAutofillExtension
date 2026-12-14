@@ -58,7 +58,9 @@ window.browser = {
   storage: {
     local: {
       get: async (keys) => Object.fromEntries([keys].flat().map((key) => [key, TEST_STORAGE[key]])),
-      set: async () => {},
+      set: async (items) => {
+        Object.assign(TEST_STORAGE, structuredClone(items));
+      },
     },
   },
   runtime: {

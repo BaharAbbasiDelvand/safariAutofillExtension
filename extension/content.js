@@ -440,6 +440,80 @@ function summary({ filled, corrected = 0, check, profileName }) {
   return parts.join(" ");
 }
 
+function cleanText(text, max = 120) {
+  return String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function metaContent(property) {
+  return document.querySelector(`meta[property="${property}"], meta[name="${property}"]`)?.content ?? "";
+}
+
+function titleCase(slug) {
+  return slug
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+    .trim();
+}
+
+function jobInfo() {
+  const host = location.hostname.replace(/^www\./, "");
+  const firstPathPart = location.pathname.split("/").filter(Boolean)[0] ?? "";
+  const title = cleanText(document.title, 300);
+  const ogTitle = cleanText(metaContent("og:title"), 300);
+  const heading = cleanText(document.querySelector("h1")?.textContent, 300);
+  let company = "";
+  let role = "";
+
+  const greenhouse = title.match(/job application for (.+?) at (.+)$/i) ?? ogTitle.match(/job application for (.+?) at (.+)$/i);
+  const ashby = title.match(/^(.+?) @ (.+)$/);
+
+  if (greenhouse) {
+    [, role, company] = greenhouse;
+  } else if (host.endsWith("lever.co")) {
+    company = titleCase(firstPathPart);
+    role = (ogTitle || title).split(" - ").slice(1).join(" - ") || heading;
+  } else if (host.endsWith("ashbyhq.com") && ashby) {
+    [, role, company] = ashby;
+  } else if (/myworkday(jobs|site)\.com$/.test(host)) {
+    company = titleCase(host.split(".")[0]);
+    role = cleanText(document.querySelector('[data-automation-id="jobPostingHeader"]')?.textContent) || heading;
+  } else if (host.endsWith("greenhouse.io") && firstPathPart && firstPathPart !== "embed") {
+    company = titleCase(firstPathPart);
+    role = heading;
+  }
+
+  if (!company) company = cleanText(metaContent("og:site_name")) || titleCase(host.split(".").slice(-2, -1)[0] ?? host);
+  if (!role) role = heading || ogTitle || title;
+
+  return { company: cleanText(company), role: cleanText(role) };
+}
+
+async function logApplication(profile) {
+  const url = `${location.origin}${location.pathname}`;
+  const now = new Date().toISOString();
+  const { applications } = await api.storage.local.get("applications");
+  const list = Array.isArray(applications) ? applications : [];
+  const existing = list.find((item) => item.url === url);
+  if (existing) {
+    existing.profileId = profile.id ?? null;
+    existing.profileName = profile.name ?? "";
+    existing.lastFilledAt = now;
+  } else {
+    list.unshift({
+      id: crypto.randomUUID(),
+      url,
+      ...jobInfo(),
+      profileId: profile.id ?? null,
+      profileName: profile.name ?? "",
+      status: "filled",
+      notes: "",
+      firstFilledAt: now,
+      lastFilledAt: now,
+    });
+  }
+  await api.storage.local.set({ applications: list });
+}
+
 async function pickProfile(profileId) {
   const data = await api.storage.local.get(["profiles", "activeProfileId", "profile"]);
   const list = Array.isArray(data.profiles) ? data.profiles : [];
@@ -505,6 +579,14 @@ async function run(manual, profileId) {
     } else if (outcome === "miss" || (isEmpty(el, group) && isRequired(el, group, info.raw))) {
       check += 1;
       target.classList.add("ra-check");
+    }
+  }
+
+  if (filled + corrected > 0) {
+    try {
+      await logApplication(profile);
+    } catch (error) {
+      console.warn("Resume Autofill: couldn't log application", error);
     }
   }
 

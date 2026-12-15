@@ -222,14 +222,36 @@ function isEditing() {
   return document.activeElement?.classList?.contains("inline") ?? false;
 }
 
-async function load() {
-  state = await api.storage.local.get(["applications", "profiles"]);
-  if (isEditing()) {
-    renderPending = true;
-    return;
-  }
-  render();
+const loadStatus = document.getElementById("load-status");
+
+function showProblem(message) {
+  loadStatus.hidden = false;
+  loadStatus.classList.add("problem");
+  loadStatus.textContent = message;
 }
+
+async function load() {
+  const slow = setTimeout(() => showProblem("Still waiting for Safari to hand over your saved applications…"), 3000);
+  try {
+    state = await api.storage.local.get(["applications", "profiles"]);
+    clearTimeout(slow);
+    if (isEditing()) {
+      renderPending = true;
+      return;
+    }
+    render();
+    loadStatus.hidden = true;
+  } catch (error) {
+    clearTimeout(slow);
+    showProblem(`Couldn't show your applications: ${error?.message ?? error}`);
+    console.error(error);
+  }
+}
+
+window.addEventListener("error", (event) => showProblem(`Something broke on this page: ${event.message}`));
+window.addEventListener("unhandledrejection", (event) =>
+  showProblem(`Something broke on this page: ${event.reason?.message ?? event.reason}`),
+);
 
 function csvCell(value) {
   let text = String(value ?? "");

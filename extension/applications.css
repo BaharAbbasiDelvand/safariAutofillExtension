@@ -249,3 +249,10 @@ td a:hover { text-decoration: underline; }
 .notes { width: 22%; }
 .date { width: 112px; }
 .actions { width: 40px; padding-left: 0; }
+
+.empty.problem {
+  color: #9b3d2e;
+  border-style: solid;
+  border-color: #f2c4b8;
+  background: #fff4f0;
+}

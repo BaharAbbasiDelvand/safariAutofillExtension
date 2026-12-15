@@ -36,6 +36,7 @@ const FRONTEND = {
     disabilityStatus: "",
   },
   custom: [{ match: "why do you want", answer: "Because the mission matters to me." }],
+  blank: ["middleName"],
   resume: {
     name: "Jane_Doe_Resume.pdf",
     type: "application/pdf",

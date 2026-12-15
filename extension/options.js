@@ -22,6 +22,7 @@ const SECTIONS = [
     title: "Basics",
     fields: [
       ["firstName", "First name"],
+      ["middleName", "Middle name"],
       ["lastName", "Last name"],
       ["preferredName", "Preferred name"],
       ["email", "Email", "email"],
@@ -149,6 +150,7 @@ function normalize(data) {
           .map((item) => ({ match: String(item.match ?? ""), answer: String(item.answer ?? "") }))
       : [],
     resume: data?.resume?.dataUrl ? data.resume : null,
+    blank: Array.isArray(data?.blank) ? data.blank.filter((key) => typeof key === "string") : [],
   };
 }
 
@@ -166,10 +168,28 @@ function buildField([key, label, type = "text"]) {
   } else {
     input = el("input", { id, name: key, type });
   }
+  const blankToggle = el("input", { type: "checkbox", "data-blank": key, "aria-label": `Always leave ${label} blank` });
+  blankToggle.addEventListener("change", () => applyBlankState(key));
   return el("div", { class: type === "textarea" ? "field wide" : "field" }, [
-    el("label", { for: id, text: label }),
+    el("div", { class: "label-row" }, [
+      el("label", { for: id, text: label }),
+      el("label", { class: "blank-toggle", title: "Always leave this field empty on applications, and clear it if a site pre-fills it" }, [
+        blankToggle,
+        "Leave blank",
+      ]),
+    ]),
     input,
   ]);
+}
+
+function applyBlankState(key) {
+  const toggle = form.querySelector(`[data-blank="${key}"]`);
+  const input = form.querySelector(`[name="${key}"]`);
+  if (!toggle || !input) return;
+  input.disabled = toggle.checked;
+  input.placeholder = toggle.checked ? "Always left blank" : "";
+  if (toggle.checked) input.value = "";
+  input.closest(".field").classList.toggle("is-blank", toggle.checked);
 }
 
 function buildForm() {
@@ -257,6 +277,10 @@ function render() {
   nameInput.value = profile.name;
   renderSwatches();
   for (const field of form.querySelectorAll("[name]")) field.value = profile.fields[field.name] ?? "";
+  for (const toggle of form.querySelectorAll("[data-blank]")) {
+    toggle.checked = profile.blank.includes(toggle.dataset.blank);
+    applyBlankState(toggle.dataset.blank);
+  }
   renderCustom();
   renderResume();
 }
@@ -264,8 +288,14 @@ function render() {
 function collect() {
   const profile = current();
   profile.name = nameInput.value.trim() || "Untitled";
+  profile.blank = [...form.querySelectorAll("[data-blank]")]
+    .filter((toggle) => toggle.checked)
+    .map((toggle) => toggle.dataset.blank);
   profile.fields = Object.fromEntries(
-    [...form.querySelectorAll("[name]")].map((field) => [field.name, field.value.trim()]),
+    [...form.querySelectorAll("[name]")].map((field) => [
+      field.name,
+      profile.blank.includes(field.name) ? "" : field.value.trim(),
+    ]),
   );
   profile.custom = [...customList.querySelectorAll(".custom-row")]
     .map((row) => ({

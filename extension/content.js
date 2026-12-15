@@ -32,6 +32,7 @@ const FIELD_SELECTOR = [
 
 const AUTOCOMPLETE = {
   "given-name": "firstName",
+  "additional-name": "middleName",
   "family-name": "lastName",
   name: "fullName",
   nickname: "preferredName",
@@ -51,6 +52,7 @@ const AUTOCOMPLETE = {
 };
 
 const RULES = [
+  ["middleName", /\bmiddle ?(name|initial)s?\b|\bmname\b|^middle$/],
   ["firstName", /\b(first|given) ?name\b|\bfname\b|^first$/],
   ["lastName", /\b(last|family) ?name\b|\bsurname\b|\blname\b|^last$/],
   ["preferredName", /\bpreferred (first )?name\b|\bnickname\b/],
@@ -173,8 +175,11 @@ function ruleKey(segments) {
   return null;
 }
 
-function valueFor(key, fields) {
-  if (key === "fullName") return [fields.firstName, fields.lastName].filter(Boolean).join(" ");
+function valueFor(key, fields, blank = []) {
+  if (key === "fullName") {
+    const middle = blank.includes("middleName") ? "" : fields.middleName;
+    return [fields.firstName, middle, fields.lastName].filter(Boolean).join(" ");
+  }
   if (key === "location") return [fields.city, fields.state, fields.country].filter(Boolean).join(", ");
   return fields[key] ?? "";
 }
@@ -198,7 +203,9 @@ function resolve(el, info, profile) {
   if (!key && el.type === "tel") key = "phone";
   if (!key) return null;
   if (el.tagName === "TEXTAREA" && !TEXTAREA_KEYS.has(key)) return null;
-  return { key, value: valueFor(key, profile.fields) };
+  const blank = Array.isArray(profile.blank) ? profile.blank : [];
+  if (blank.includes(key)) return { key, value: "", blank: true };
+  return { key, value: valueFor(key, profile.fields, blank) };
 }
 
 function setValue(el, value) {
@@ -342,6 +349,22 @@ function currentDisplay(el, group) {
   }
   if (el.tagName === "SELECT") return el.selectedIndex > 0 ? el.options[el.selectedIndex].text.trim() : "";
   return el.value;
+}
+
+function keepBlank(el, group, manual) {
+  if (group || el.type === "file") return "none";
+  const currentValue = el.tagName === "SELECT" ? (el.selectedIndex > 0 ? el.value : "") : el.value;
+  if (!currentValue.trim()) return "same";
+  const owned = ours.get(el) === currentValue;
+  if (!owned && !manual) return "skip";
+  if (el.tagName === "SELECT") {
+    el.selectedIndex = 0;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  } else {
+    setValue(el, "");
+  }
+  ours.delete(el);
+  return owned ? "cleared" : "corrected";
 }
 
 function clearOwned(el, group) {
@@ -553,7 +576,8 @@ async function run(manual, profileId) {
     const match = resolve(el, info, profile);
     const previous = currentDisplay(el, group);
     let outcome = "none";
-    if (match?.value) outcome = apply(el, group, match, manual);
+    if (match?.blank) outcome = keepBlank(el, group, manual);
+    else if (match?.value) outcome = apply(el, group, match, manual);
     else if (manual && clearOwned(el, group)) outcome = "cleared";
     const target = markTarget(el, group);
 

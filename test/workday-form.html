@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>My Experience</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 24px auto; }
+    .block { border: 1px solid #ddd; padding: 8px 12px; margin: 8px 0; }
+    label { display: block; font-size: 14px; margin: 8px 0 4px; }
+    input[type=text], textarea { width: 100%; padding: 6px; }
+    .date { display: flex; gap: 6px; }
+    .date input { width: 60px; }
+  </style>
+</head>
+<body>
+  <h2>My Experience</h2>
+  <section data-automation-id="workExperienceSection">
+    <h3>Work Experience</h3>
+    <div id="blocks"></div>
+    <button type="button" data-automation-id="Add" aria-label="Add Work Experience">Add</button>
+  </section>
+  <section>
+    <h3>Education</h3>
+    <button type="button" aria-label="Add Education">Add</button>
+  </section>
+
+  <script>
+    let count = 0;
+    function dateFields(prefix, name) {
+      return `<div role="group" aria-label="${name}" class="date">
+        <input type="text" id="${prefix}-dateSectionMonth-input" aria-label="Month" placeholder="MM">
+        <input type="text" id="${prefix}-dateSectionYear-input" aria-label="Year" placeholder="YYYY">
+      </div>`;
+    }
+    document.querySelector('[data-automation-id="Add"]').addEventListener("click", (event) => {
+      setTimeout(() => {
+        count += 1;
+        const id = `workExperience-${count}`;
+        const block = document.createElement("div");
+        block.className = "block";
+        block.innerHTML = `<h4>Work Experience ${count}</h4>
+          <label for="${id}--jobTitle">Job Title</label><input type="text" id="${id}--jobTitle">
+          <label for="${id}--companyName">Company</label><input type="text" id="${id}--companyName">
+          <label for="${id}--location">Location</label><input type="text" id="${id}--location">
+          <label><input type="checkbox" id="${id}--currentlyWorkHere"> I currently work here</label>
+          <label>From</label>${dateFields(`${id}--startDate`, "From")}
+          <label>To</label>${dateFields(`${id}--endDate`, "To")}
+          <label for="${id}--roleDescription">Role Description</label><textarea id="${id}--roleDescription"></textarea>`;
+        document.getElementById("blocks").append(block);
+        event.target.textContent = "Add Another";
+      }, 100);
+    });
+    document.querySelector('[aria-label="Add Education"]').addEventListener("click", () => {
+      window.educationClicks = (window.educationClicks ?? 0) + 1;
+    });
+  </script>
+  <script src="shim.js"></script>
+  <script src="../extension/content.js"></script>
+</body>
+</html>

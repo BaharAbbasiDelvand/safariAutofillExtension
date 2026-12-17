@@ -76,7 +76,11 @@ const RULES = [
   ["gender", /\bgender\b|\bsex\b/],
   ["coverLetter", /\bcover ?letter\b/],
   ["salaryExpectation", /\bsalary\b|\bcompensation\b|\bdesired pay\b|\bpay expectation/],
-  ["startDate", /\bstart date\b|\bnotice period\b|\bwhen can you start\b|\bavailable to start\b|\bearliest start\b/],
+  [
+    "startDate",
+    /\bstart date\b|\bnotice period\b|\bwhen can you start\b|\bavailable to start\b|\bearliest start\b/,
+    /\b(month|year|mm|yyyy)\b/,
+  ],
   ["yearsExperience", /\byears? of (\w+ )?experience\b|\bhow many years\b/],
   ["major", /\bmajor\b|\bfield of study\b|\bdiscipline\b|\bconcentration\b/],
   ["degree", /\bdegree\b/],
@@ -92,7 +96,32 @@ const RULES = [
   ["currentTitle", /\bcurrent (job )?(title|role|position)\b|\bjob title\b|^title$/],
 ];
 
-const TEXTAREA_KEYS = new Set(["coverLetter", "address", "custom"]);
+const TEXTAREA_KEYS = new Set(["coverLetter", "address", "custom", "languages"]);
+
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+const LEVELS = {
+  native: { label: "Native or bilingual", words: ["native", "bilingual", "mother tongue", "first language"] },
+  fluent: { label: "Fluent", words: ["fluent", "full professional", "proficient", "expert", "c2", "c1", "advanced"] },
+  professional: {
+    label: "Professional working",
+    words: ["professional working", "upper intermediate", "b2", "professional", "advanced"],
+  },
+  conversational: { label: "Conversational", words: ["conversational", "limited working", "intermediate", "b1"] },
+  basic: { label: "Basic", words: ["basic", "elementary", "beginner", "novice", "a2", "a1"] },
+};
+
+const STRONG_LEVELS = new Set(["native", "fluent", "professional"]);
+const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6, legend, [role=heading]";
+const HISTORY_ATTR = /\bwork ?experience\b|\bemployment\b|\bwork ?history\b|\bexperience\b/;
+const HISTORY_HEADING =
+  /\b(work ?experience|work history|employment( history)?|experience|previous (jobs?|roles?|positions?|employers?))\b/;
+const LANGUAGE_ATTR = /\blanguages?\b/;
+const LANGUAGE_HEADING = /\blanguages?\b/;
+const OTHER_SECTION = /\beducation\b|\bschool\b|\bdegrees?\b|\breferences?\b/;
 
 const processed = new WeakSet();
 const ours = new WeakMap();
@@ -197,6 +226,280 @@ function ruleKey(segments) {
   return null;
 }
 
+function nearestHeading(el, headings) {
+  let text = "";
+  for (const heading of headings) {
+    const position = heading.compareDocumentPosition(el);
+    if (position & Node.DOCUMENT_POSITION_CONTAINED_BY) continue;
+    if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+    text = heading.textContent;
+  }
+  return normalize(text).slice(0, 80);
+}
+
+function sectionOf(el, headings) {
+  const attrs = normalize([el.id, el.name, el.getAttribute("data-automation-id")].join(" "));
+  if (LANGUAGE_ATTR.test(attrs)) return "languages";
+  if (HISTORY_ATTR.test(attrs)) return "history";
+  const heading = nearestHeading(el, headings);
+  if (OTHER_SECTION.test(heading)) return null;
+  if (LANGUAGE_HEADING.test(heading)) return "languages";
+  if (HISTORY_HEADING.test(heading)) return "history";
+  return null;
+}
+
+function datePart(el, text) {
+  if (el.type === "month") return "ym";
+  if (el.type === "date") return "ymd";
+  if (el.tagName === "SELECT") {
+    const texts = [...el.options].map((option) => normalize(option.text));
+    if (texts.some((option) => option.startsWith("jan")) && texts.some((option) => option.startsWith("dec"))) return "month";
+    if (texts.some((option) => /^(19|20)\d\d$/.test(option))) return "year";
+  }
+  if (/\bmonth\b|\bmm\b/.test(text)) return "month";
+  if (/\byear\b|\byyyy\b|\byy\b/.test(text)) return "year";
+  return "full";
+}
+
+function historyRole(el, info) {
+  const text = info.joined;
+  if (el.type === "checkbox") {
+    return /\bcurrent(ly)?\b|\bpresent\b|\bstill\b/.test(text) ? { role: "current", part: "" } : null;
+  }
+  if (/\bcurrent (company|employer|title|job title|role|position)\b/.test(text)) return null;
+  if (/\bdescription\b|\bresponsibilit|\bduties\b|\bsummary\b|\baccomplishments?\b|\bachievements?\b/.test(text)) {
+    return { role: "description", part: "" };
+  }
+  if (el.tagName === "TEXTAREA" || info.raw.length > 60) return null;
+  const date = /\b(start|from|begin)/.test(text) ? "start" : /\b(end|to|until|finish)\b/.test(text) ? "end" : null;
+  if (date) return { role: date, part: datePart(el, text) };
+  if (/\bcompany\b|\bemployer\b|\borgani[sz]ation\b/.test(text)) return { role: "company", part: "" };
+  if (/\btitle\b|\bposition\b|\brole\b/.test(text)) return { role: "title", part: "" };
+  if (/\blocation\b|\bcity\b/.test(text)) return { role: "location", part: "" };
+  return null;
+}
+
+function languageRole(el, info) {
+  const text = info.joined;
+  if (/\bprogramming\b|\bcoding\b/.test(text)) return null;
+  if (el.type === "checkbox") {
+    if (/\bnative\b/.test(text)) return { role: "native", part: "" };
+    return /\bfluent\b/.test(text) ? { role: "fluent", part: "" } : null;
+  }
+  const skill = text.match(/\b(reading|writing|speaking|spoken|written|comprehension|listening|overall)\b/)?.[1];
+  if (skill || /\bproficien|\bfluen|\blevel\b/.test(text)) return { role: "level", part: skill ?? "" };
+  if (/\blanguages?\b/.test(text)) return { role: "language", part: "" };
+  return null;
+}
+
+function assignBlocks(entries) {
+  for (const entry of entries) {
+    let node = entry.el;
+    while (node.parentElement && node.parentElement !== document.body) {
+      const parent = node.parentElement;
+      const clash = entries.some(
+        (other) => other !== entry && other.role === entry.role && other.part === entry.part && parent.contains(other.el),
+      );
+      if (clash) break;
+      node = parent;
+    }
+    entry.block = node;
+  }
+  const nodes = [...new Set(entries.map((entry) => entry.block))];
+  const smallest = nodes
+    .filter((node) => !nodes.some((other) => other !== node && node.contains(other)))
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  for (const entry of entries) {
+    let block = smallest.find((node) => node.contains(entry.el));
+    if (!block) {
+      const before = smallest.filter((node) => node.compareDocumentPosition(entry.el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      block = before.at(-1) ?? smallest[0];
+    }
+    entry.index = smallest.indexOf(block);
+  }
+  return entries;
+}
+
+function buildPlan(profile) {
+  const plan = new Map();
+  const wanted = {
+    history: (profile.experience ?? []).length > 0,
+    languages: (profile.languages ?? []).length > 0,
+  };
+  if (!wanted.history && !wanted.languages) return plan;
+  const headings = [...document.querySelectorAll(HEADING_SELECTOR)];
+  const entries = { history: [], languages: [] };
+  for (const el of document.querySelectorAll(`${FIELD_SELECTOR}, input[type=checkbox]`)) {
+    if (el.type === "radio" || el.type === "file" || el.disabled || !isVisible(el)) continue;
+    const section = sectionOf(el, headings);
+    if (!section || !wanted[section]) continue;
+    const info = describe(el, null);
+    const role = section === "history" ? historyRole(el, info) : languageRole(el, info);
+    if (role) entries[section].push({ el, section, info, ...role });
+  }
+  for (const list of Object.values(entries)) {
+    for (const entry of assignBlocks(list)) plan.set(entry.el, entry);
+  }
+  return plan;
+}
+
+function choicesOf(el, group) {
+  if (group) return group.map((radio) => ({ text: radioLabel(radio), value: radio.value }));
+  if (el.tagName === "SELECT") return [...el.options].map((option) => ({ text: option.text, value: option.value }));
+  return null;
+}
+
+function pickLevel(choices, level) {
+  const usable = choices.filter((choice) => !/\bnon\b|\bnot\b|^no\b/.test(normalize(choice.text)));
+  for (const word of LEVELS[level]?.words ?? []) {
+    const pattern = new RegExp(`\\b${word}\\b`);
+    const hit = usable.find((choice) => pattern.test(normalize(choice.text)));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function levelValue(el, group, level) {
+  if (!level) return null;
+  const choices = choicesOf(el, group);
+  if (choices) return pickLevel(choices, level)?.text ?? null;
+  return LEVELS[level].label;
+}
+
+function monthChoice(el, month) {
+  const number = Number(month);
+  if (!number) return "";
+  if (el.tagName !== "SELECT") return month;
+  const choices = choicesOf(el, null);
+  const hit =
+    pickOption(choices, MONTH_NAMES[number - 1]) ??
+    choices.find((choice) => Number(normalize(choice.text)) === number || Number(choice.value) === number);
+  return hit?.text ?? "";
+}
+
+function languageList(languages) {
+  return languages
+    .filter((item) => item.language)
+    .map((item) => (item.level ? `${item.language} (${LEVELS[item.level].label})` : item.language))
+    .join(", ");
+}
+
+function plannedValue(el, entry, profile) {
+  if (entry.section === "languages") {
+    const languages = profile.languages ?? [];
+    const item = languages[entry.index];
+    if (entry.role === "language") {
+      const plural = /\blanguages\b|\bwhat language|\bwhich language/.test(entry.info.joined);
+      if (el.tagName !== "SELECT" && (plural || el.tagName === "TEXTAREA")) return languageList(languages);
+      return item?.language ?? null;
+    }
+    if (entry.role === "level") return item ? levelValue(el, null, item.level) : null;
+    return null;
+  }
+  const job = (profile.experience ?? [])[entry.index];
+  if (!job) return null;
+  if (entry.role === "title") return job.title;
+  if (entry.role === "company") return job.company;
+  if (entry.role === "location") return job.location;
+  if (entry.role === "description") return job.description;
+  if (entry.role === "end" && job.current) return "";
+  const month = job[`${entry.role}Month`] ?? "";
+  const year = job[`${entry.role}Year`] ?? "";
+  if (entry.part === "month") return monthChoice(el, month);
+  if (entry.part === "year") return year;
+  if (!year) return "";
+  if (entry.part === "ym") return `${year}-${month || "01"}`;
+  if (entry.part === "ymd") return `${year}-${month || "01"}-01`;
+  return month ? `${month}/${year}` : year;
+}
+
+function checkboxWanted(entry, profile) {
+  if (entry.section === "history") {
+    const job = (profile.experience ?? [])[entry.index];
+    return job ? Boolean(job.current) : null;
+  }
+  const item = (profile.languages ?? [])[entry.index];
+  if (!item?.level) return null;
+  if (entry.role === "native") return item.level === "native";
+  return item.level === "native" || item.level === "fluent";
+}
+
+function isYesNo(el, group) {
+  return Boolean(choicesOf(el, group)?.some((choice) => /^yes\b/.test(normalize(choice.text))));
+}
+
+function languageAnswer(el, group, info, profile) {
+  const languages = (profile.languages ?? []).filter((item) => item.language);
+  if (!languages.length) return null;
+  const text = info.joined;
+  if (/\bprogramming\b|\bcoding\b|\bframeworks?\b/.test(text)) return null;
+  const named = languages.find((item) => {
+    const name = normalize(item.language).replace(/[?']/g, "");
+    return name && new RegExp(`\\b${name}\\b`).test(text);
+  });
+  if (named) {
+    if (!/\bspeak|\bfluen|\bproficien|\blevel\b|\bknowledge\b|\bnative\b|\bbilingual\b|\bcommunicat|\bread\b|\bwrite\b|\bwritten\b/.test(text)) {
+      return null;
+    }
+    if (isYesNo(el, group)) {
+      if (/\bnative\b|\bfirst language\b|\bmother tongue\b/.test(text)) {
+        return named.level ? (named.level === "native" ? "Yes" : "No") : null;
+      }
+      if (/\bfluen|\bproficien|\bbilingual\b|\bprofessional\b/.test(text)) {
+        return named.level ? (STRONG_LEVELS.has(named.level) ? "Yes" : "No") : null;
+      }
+      return "Yes";
+    }
+    return levelValue(el, group, named.level);
+  }
+  if (!/\blanguages\b|\bwhat language|\bwhich language|\blanguages? (do )?you speak\b/.test(text)) return null;
+  const choices = choicesOf(el, group);
+  if (choices) {
+    for (const item of languages) {
+      const hit = pickOption(choices, item.language);
+      if (hit) return hit.text;
+    }
+    return null;
+  }
+  return languageList(languages);
+}
+
+const ADD_TEXT = /^\+? ?add( another| more| new)?( work experience| experience| job| position| employment| employer)?$/;
+
+function findHistoryAddButton() {
+  const headings = [...document.querySelectorAll(HEADING_SELECTOR)];
+  for (const button of document.querySelectorAll("button, [role=button]")) {
+    if (button.disabled || button.getClientRects().length === 0) continue;
+    if (!ADD_TEXT.test(normalize(button.textContent))) continue;
+    const label = normalize(button.getAttribute("aria-label") ?? "");
+    const heading = nearestHeading(button, headings);
+    if (OTHER_SECTION.test(label) || (!label && OTHER_SECTION.test(heading))) continue;
+    if (HISTORY_HEADING.test(label) || HISTORY_HEADING.test(heading)) return button;
+  }
+  return null;
+}
+
+function historyBlockCount(profile) {
+  const indexes = [...buildPlan(profile).values()]
+    .filter((entry) => entry.section === "history")
+    .map((entry) => entry.index);
+  return new Set(indexes).size;
+}
+
+async function addMissingJobs(profile) {
+  const jobs = (profile.experience ?? []).length;
+  let count = historyBlockCount(profile);
+  for (let attempt = 0; attempt < Math.min(jobs, 10) && count < jobs; attempt += 1) {
+    const button = findHistoryAddButton();
+    if (!button) return;
+    button.click();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const next = historyBlockCount(profile);
+    if (next <= count) return;
+    count = next;
+  }
+}
+
 function valueFor(key, fields, blank = []) {
   if (key === "fullName") {
     const middle = blank.includes("middleName") ? "" : fields.middleName;
@@ -206,7 +509,7 @@ function valueFor(key, fields, blank = []) {
   return fields[key] ?? "";
 }
 
-function resolve(el, info, profile) {
+function resolve(el, info, profile, plan, group) {
   if (el.type === "file") {
     if (!profile.resume) return null;
     if (/\bcover ?letter\b/.test(info.joined)) return null;
@@ -218,6 +521,17 @@ function resolve(el, info, profile) {
     const match = normalize(item.match);
     if (match && item.answer && info.joined.includes(match)) return { key: "custom", value: item.answer };
   }
+
+  const entry = plan?.get(el);
+  if (entry && el.type !== "checkbox") {
+    const value = plannedValue(el, entry, profile);
+    if (value === null) return null;
+    if (entry.section === "languages") return { key: "languages", value };
+    return { key: entry.role === "description" ? "jobDescription" : "history", value };
+  }
+
+  const spoken = languageAnswer(el, group, info, profile);
+  if (spoken) return { key: "languages", value: spoken };
 
   const autocomplete = (el.getAttribute("autocomplete") ?? "").trim().split(/\s+/).pop();
   let key = AUTOCOMPLETE[autocomplete] ?? ruleKey(info.segments);
@@ -269,7 +583,7 @@ function radioLabel(radio) {
   );
 }
 
-const NOT_CORRECTABLE = new Set(["custom", "coverLetter", "resume"]);
+const NOT_CORRECTABLE = new Set(["custom", "coverLetter", "resume", "jobDescription"]);
 const URL_KEYS = new Set(["linkedin", "github", "portfolio", "website"]);
 
 function userOwns(el, currentValue) {
@@ -656,13 +970,16 @@ async function run(manual, profileId) {
   if (!profile?.fields) return { found: elements.length > 0, noProfile: true, filled: 0, check: 0 };
 
   ensureStyles();
+  if (manual) await addMissingJobs(profile);
+  const plan = buildPlan(profile);
+  const fields = [...document.querySelectorAll(FIELD_SELECTOR)];
   const seenRadioNames = new Set();
   let found = 0;
   let filled = 0;
   let corrected = 0;
   let check = 0;
 
-  for (const el of elements) {
+  for (const el of fields) {
     if (el.disabled || el.readOnly || !isVisible(el)) continue;
     if (!manual && processed.has(el)) continue;
 
@@ -676,7 +993,7 @@ async function run(manual, profileId) {
     const info = describe(el, group);
     if (!group && looksLikeTrap(el, info)) continue;
     found += 1;
-    const match = resolve(el, info, profile);
+    const match = resolve(el, info, profile, plan, group);
     const previous = currentDisplay(el, group);
     let outcome = "none";
     if (match?.blank) outcome = keepBlank(el, group, manual);
@@ -707,6 +1024,30 @@ async function run(manual, profileId) {
       check += 1;
       target.classList.add("ra-check");
     }
+  }
+
+  for (const [box, entry] of plan) {
+    if (box.type !== "checkbox" || box.disabled || !isVisible(box)) continue;
+    if (!manual && processed.has(box)) continue;
+    const want = checkboxWanted(entry, profile);
+    if (want === null) continue;
+    found += 1;
+    const target = markTarget(box, null);
+    if (box.checked === want) {
+      target.classList.add("ra-filled");
+      continue;
+    }
+    if (!want && ours.get(box) !== true) continue;
+    box.click();
+    if (box.checked !== want) {
+      box.checked = want;
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    ours.set(box, want);
+    processed.add(box);
+    filled += 1;
+    target.classList.remove("ra-check");
+    target.classList.add("ra-filled");
   }
 
   const isApplicationForm = filled + corrected > 0 || found >= 3;

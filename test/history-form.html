@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Senior Engineer at Initech</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 24px auto; }
+    .row { margin: 10px 0; }
+    .employment, .language { border: 1px solid #ddd; padding: 8px 12px; margin: 8px 0; }
+    label, legend { display: block; font-size: 14px; margin-bottom: 4px; }
+    input[type=text], select, textarea { width: 100%; padding: 6px; }
+    input[type=checkbox] + label { display: inline; }
+  </style>
+</head>
+<body>
+  <h1>Senior Engineer at Initech</h1>
+  <p>Greenhouse-style employment blocks, a languages section and language questions.</p>
+  <form>
+    <div class="row"><label for="first_name">First Name</label><input type="text" id="first_name"></div>
+    <div class="row"><label for="cur">Current company</label><input type="text" id="cur" name="org"></div>
+
+    <h3>Employment</h3>
+      <div class="employment">
+        <div class="row"><label for="company-name-0">Company name</label><input type="text" id="company-name-0"></div>
+        <div class="row"><label for="title-0">Title</label><input type="text" id="title-0"></div>
+        <div class="row"><label for="start-date-month-0">Start date month</label><select id="start-date-month-0"><option value="">Month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div>
+        <div class="row"><label for="start-date-year-0">Start date year</label><input type="text" id="start-date-year-0"></div>
+        <div class="row"><label for="end-date-month-0">End date month</label><select id="end-date-month-0"><option value="">Month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div>
+        <div class="row"><label for="end-date-year-0">End date year</label><input type="text" id="end-date-year-0"></div>
+        <div class="row"><input type="checkbox" id="current-role-0"><label for="current-role-0">Current role</label></div>
+      </div>
+      <div class="employment">
+        <div class="row"><label for="company-name-1">Company name</label><input type="text" id="company-name-1"></div>
+        <div class="row"><label for="title-1">Title</label><input type="text" id="title-1"></div>
+        <div class="row"><label for="start-date-month-1">Start date month</label><select id="start-date-month-1"><option value="">Month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div>
+        <div class="row"><label for="start-date-year-1">Start date year</label><input type="text" id="start-date-year-1"></div>
+        <div class="row"><label for="end-date-month-1">End date month</label><select id="end-date-month-1"><option value="">Month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div>
+        <div class="row"><label for="end-date-year-1">End date year</label><input type="text" id="end-date-year-1"></div>
+        <div class="row"><input type="checkbox" id="current-role-1"><label for="current-role-1">Current role</label></div>
+      </div>
+
+    <h3>Education</h3>
+    <div class="row"><label for="school">School</label><input type="text" id="school"></div>
+    <div class="row"><label for="edu-start">Start date year</label><input type="text" id="edu-start"></div>
+
+    <h3>Languages</h3>
+    <div class="language">
+      <div class="row"><label for="lang-0">Language</label><select id="lang-0"><option value="">Select</option><option>English</option><option>French</option><option>Spanish</option></select></div>
+      <div class="row"><label for="level-0">Proficiency</label><select id="level-0"><option value="">Select</option><option>Elementary proficiency</option><option>Limited working proficiency</option><option>Professional working proficiency</option><option>Full professional proficiency</option><option>Native or bilingual proficiency</option></select></div>
+    </div>
+    <div class="language">
+      <div class="row"><label for="lang-1">Language</label><select id="lang-1"><option value="">Select</option><option>English</option><option>French</option><option>Spanish</option></select></div>
+      <div class="row"><label for="level-1">Proficiency</label><select id="level-1"><option value="">Select</option><option>Elementary proficiency</option><option>Limited working proficiency</option><option>Professional working proficiency</option><option>Full professional proficiency</option><option>Native or bilingual proficiency</option></select></div>
+    </div>
+
+    <h3>Questions</h3>
+    <div class="row"><label for="q-langs">What languages do you speak?</label><input type="text" id="q-langs"></div>
+    <fieldset class="row"><legend>Are you fluent in French?</legend>
+      <label><input type="radio" name="q_fr" value="yes"> Yes</label>
+      <label><input type="radio" name="q_fr" value="no"> No</label>
+    </fieldset>
+    <div class="row"><label for="q-en">Do you speak English?</label><select id="q-en"><option value="">Select</option><option>Yes</option><option>No</option></select></div>
+    <div class="row"><label for="q-fr-level">Level of French proficiency</label><select id="q-fr-level"><option value="">Select</option><option>Beginner</option><option>Intermediate</option><option>Advanced</option><option>Native</option></select></div>
+    <div class="row"><label for="q-es">Do you speak Spanish?</label><select id="q-es"><option value="">Select</option><option>Yes</option><option>No</option></select></div>
+    <div class="row"><label for="q-prog">Which programming languages do you use?</label><input type="text" id="q-prog"></div>
+  </form>
+
+  <script src="shim.js"></script>
+  <script src="../extension/content.js"></script>
+</body>
+</html>

@@ -511,16 +511,34 @@ function jobInfo() {
   return { company: cleanText(company), role: cleanText(role) };
 }
 
-async function logApplication(profile) {
-  const url = `${location.origin}${location.pathname}`;
+const JOB_QUERY_KEYS = new Set(["for", "token", "gh_jid", "jobid", "job_id", "job", "jid", "id", "posting", "req"]);
+
+function applicationUrl() {
+  const path = location.pathname.replace(/\/apply(\/.*)?$/i, "").replace(/\/+$/, "") || "/";
+  const kept = new URLSearchParams();
+  for (const [name, value] of new URLSearchParams(location.search)) {
+    if (JOB_QUERY_KEYS.has(name.toLowerCase())) kept.append(name, value);
+  }
+  const query = kept.toString();
+  return `${location.origin}${path}${query ? `?${query}` : ""}`;
+}
+
+async function logApplication(profile, { applied = false } = {}) {
+  const url = applicationUrl();
+  const legacyUrl = `${location.origin}${location.pathname}`;
   const now = new Date().toISOString();
   const { applications } = await api.storage.local.get("applications");
   const list = Array.isArray(applications) ? applications : [];
-  const existing = list.find((item) => item.url === url);
+  const existing = list.find((item) => item.url === url) ?? list.find((item) => item.url === legacyUrl);
   if (existing) {
+    existing.url = url;
     existing.profileId = profile.id ?? null;
     existing.profileName = profile.name ?? "";
     existing.lastFilledAt = now;
+    if (applied) {
+      existing.appliedAt = now;
+      if (existing.status === "filled") existing.status = "applied";
+    }
   } else {
     list.unshift({
       id: crypto.randomUUID(),
@@ -528,14 +546,50 @@ async function logApplication(profile) {
       ...jobInfo(),
       profileId: profile.id ?? null,
       profileName: profile.name ?? "",
-      status: "filled",
+      status: applied ? "applied" : "filled",
       notes: "",
       firstFilledAt: now,
       lastFilledAt: now,
+      appliedAt: applied ? now : null,
     });
   }
   await api.storage.local.set({ applications: list });
 }
+
+let engagedProfile = null;
+let logging = null;
+
+function logOnce(profile, options) {
+  if (logging) return logging;
+  logging = logApplication(profile, options)
+    .catch((error) => console.warn("Resume Autofill: couldn't log application", error))
+    .finally(() => {
+      logging = null;
+    });
+  return logging;
+}
+
+const SUBMIT_TEXT = /^(submit|send|apply)\b/i;
+
+function isSubmitControl(target) {
+  const control = target.closest?.("button, input[type=submit], [role=button]");
+  if (!control) return false;
+  const text = cleanText(control.value || control.textContent || control.getAttribute("aria-label") || "", 60);
+  return SUBMIT_TEXT.test(text);
+}
+
+function markApplied() {
+  if (engagedProfile) logOnce(engagedProfile, { applied: true });
+}
+
+document.addEventListener("submit", markApplied, true);
+document.addEventListener(
+  "click",
+  (event) => {
+    if (isSubmitControl(event.target)) markApplied();
+  },
+  true,
+);
 
 async function pickProfile(profileId) {
   const data = await api.storage.local.get(["profiles", "activeProfileId", "profile"]);
@@ -606,13 +660,9 @@ async function run(manual, profileId) {
     }
   }
 
-  if (filled + corrected > 0) {
-    try {
-      await logApplication(profile);
-    } catch (error) {
-      console.warn("Resume Autofill: couldn't log application", error);
-    }
-  }
+  const isApplicationForm = filled + corrected > 0 || found >= 3;
+  if (isApplicationForm) engagedProfile = profile;
+  if (filled + corrected > 0 || (manual && isApplicationForm)) await logOnce(profile);
 
   return { found: found > 0, noProfile: false, filled, corrected, check, profileName: profile.name ?? "" };
 }

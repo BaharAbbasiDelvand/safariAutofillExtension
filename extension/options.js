@@ -387,12 +387,11 @@ function renderResume(justAdded = false) {
 }
 
 const FIELD_LABELS = Object.fromEntries(SECTIONS.flatMap((section) => section.fields.map(([key, label]) => [key, label])));
-const APP_ID = "dev.resumeautofill.ResumeAutofill";
 
 async function readResumeText(resume) {
-  if (!api?.runtime?.sendNativeMessage) throw new Error("Reading resumes only works inside Safari.");
+  if (!globalThis.raBackup?.native) throw new Error("Reading resumes only works inside Safari.");
   const data = resume.dataUrl.slice(resume.dataUrl.indexOf(",") + 1);
-  const reply = await api.runtime.sendNativeMessage(APP_ID, { type: "resume-text", data, name: resume.name });
+  const reply = await globalThis.raBackup.native({ type: "resume-text", data, name: resume.name });
   if (!reply?.ok) throw new Error(reply?.error ?? "The Resume Autofill app didn't answer.");
   return { text: reply.text ?? "", links: Array.isArray(reply.links) ? reply.links : [] };
 }
@@ -864,6 +863,11 @@ window.addEventListener("error", (event) => showProblem(`Something broke on this
 window.addEventListener("unhandledrejection", (event) =>
   showProblem(`Something broke on this page, so changes may not save: ${event.reason?.message ?? event.reason}`),
 );
+
+const runningVersion = api?.runtime?.getManifest?.().version;
+if (runningVersion) {
+  document.querySelector("header .sub")?.append(el("span", { class: "version", text: ` Version ${runningVersion}.` }));
+}
 
 if (pageIsCurrent) {
   buildForm();

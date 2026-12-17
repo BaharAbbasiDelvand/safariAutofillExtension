@@ -16,16 +16,20 @@ if [ -z "$team" ]; then
     | sed -n 's/.*OU *= *\([A-Z0-9]\{10\}\).*/\1/p' | head -1 || true)"
 fi
 
+stamp=$(( ($(date +%s) / 60) % 60000 ))
+versions=(CURRENT_PROJECT_VERSION="$stamp" MARKETING_VERSION="0.1.$stamp")
+echo "Building version 0.1.$stamp"
+
 cd "$project"
 if [ -n "$team" ]; then
   echo "Signing with team $team"
   xcodebuild -scheme "Resume Autofill" -configuration Debug -derivedDataPath ../build \
     -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic \
-    CODE_SIGN_IDENTITY="Apple Development" build | grep -E "error:|warning: .*sign|BUILD" || true
+    CODE_SIGN_IDENTITY="Apple Development" "${versions[@]}" build | grep -E "^\*\* BUILD|: error:|warning: .*sign" || true
 else
   echo "No Apple ID in Xcode, so this build is unsigned and Safari will hide it after restarts."
   xcodebuild -scheme "Resume Autofill" -configuration Debug -derivedDataPath ../build \
-    CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" build | grep -E "error:|BUILD" || true
+    CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" "${versions[@]}" build | grep -E "^\*\* BUILD|: error:" || true
 fi
 
 codesign -dv "$app" 2>&1 | grep -E "^Authority|^TeamIdentifier|^Signature" || true

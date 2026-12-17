@@ -18,8 +18,11 @@ globalThis.raBackup = (() => {
   }
 
   async function native(message) {
-    if (!ext?.runtime?.sendNativeMessage) return null;
-    return ext.runtime.sendNativeMessage(APP_ID, message);
+    if (ext?.runtime?.sendNativeMessage) return ext.runtime.sendNativeMessage(APP_ID, message);
+    if (!ext?.runtime?.sendMessage) return null;
+    const relayed = await ext.runtime.sendMessage({ type: "ra-native", message });
+    if (relayed?.relayError) throw new Error(relayed.relayError);
+    return relayed ?? null;
   }
 
   async function backupNow() {
@@ -58,6 +61,7 @@ globalThis.raBackup = (() => {
   }
 
   return {
+    native,
     hasContent,
     backupNow: () => safely(backupNow),
     restoreIfEmpty: () => safely(restoreIfEmpty),

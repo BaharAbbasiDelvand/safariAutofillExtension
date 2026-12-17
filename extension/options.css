@@ -394,3 +394,5 @@ button.primary:disabled { opacity: 0.5; cursor: default; }
 
 .resume-parse { flex-wrap: wrap; }
 .resume-parse button { white-space: nowrap; }
+
+.version { opacity: 0.7; }

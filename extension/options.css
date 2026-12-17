@@ -272,3 +272,12 @@ button:hover, .button:hover { border-color: var(--accent); }
 }
 
 .job-current input { width: auto; margin: 0; }
+
+#language-list { display: grid; gap: 8px; margin-bottom: 12px; }
+
+.language-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(140px, 220px) auto;
+  gap: 8px;
+  align-items: center;
+}

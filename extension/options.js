@@ -109,6 +109,7 @@ const form = document.getElementById("profile");
 const statusEl = document.getElementById("status");
 const customList = document.getElementById("custom-list");
 const experienceList = document.getElementById("experience-list");
+const languageList = document.getElementById("language-list");
 const resumeInput = document.getElementById("resume-input");
 const resumeName = document.getElementById("resume-name");
 const resumeRemove = document.getElementById("resume-remove");
@@ -162,6 +163,22 @@ function cleanJob(item) {
   };
 }
 
+const PROFICIENCY = [
+  { value: "native", text: "Native or bilingual" },
+  { value: "fluent", text: "Fluent" },
+  { value: "professional", text: "Professional working" },
+  { value: "conversational", text: "Conversational" },
+  { value: "basic", text: "Basic" },
+];
+
+function cleanLanguage(item) {
+  const level = String(item?.level ?? "");
+  return {
+    language: String(item?.language ?? "").trim(),
+    level: PROFICIENCY.some((option) => option.value === level) ? level : "",
+  };
+}
+
 function normalize(data) {
   return {
     id: typeof data?.id === "string" && data.id ? data.id : newId(),
@@ -177,6 +194,9 @@ function normalize(data) {
     blank: Array.isArray(data?.blank) ? data.blank.filter((key) => typeof key === "string") : [],
     experience: Array.isArray(data?.experience)
       ? data.experience.filter((item) => item && typeof item === "object").map(cleanJob)
+      : [],
+    languages: Array.isArray(data?.languages)
+      ? data.languages.filter((item) => item && typeof item === "object").map(cleanLanguage)
       : [],
   };
 }
@@ -328,6 +348,27 @@ function renderExperience() {
   experienceList.replaceChildren(...current().experience.map(jobCard));
 }
 
+function languageRow(item = cleanLanguage({})) {
+  const language = el("input", { "data-role": "language", placeholder: "e.g. French", "aria-label": "Language" });
+  language.value = item.language;
+  const level = el("select", { "data-role": "level", "aria-label": "Proficiency" }, [
+    el("option", { value: "", text: "Proficiency" }),
+    ...PROFICIENCY.map((option) => el("option", { value: option.value, text: option.text })),
+  ]);
+  level.value = item.level;
+  const remove = el("button", { type: "button", text: "Remove" });
+  const row = el("div", { class: "language-row" }, [language, level, remove]);
+  remove.addEventListener("click", () => {
+    row.remove();
+    scheduleSave();
+  });
+  return row;
+}
+
+function renderLanguages() {
+  languageList.replaceChildren(...current().languages.map(languageRow));
+}
+
 function renderCustom() {
   customList.replaceChildren(...current().custom.map(customRow));
 }
@@ -396,6 +437,7 @@ function render() {
   }
   renderCustom();
   renderExperience();
+  renderLanguages();
   renderResume();
 }
 
@@ -433,6 +475,14 @@ function collect() {
       });
     })
     .filter((job) => job.title || job.company || job.description);
+  profile.languages = [...languageList.querySelectorAll(".language-row")]
+    .map((row) =>
+      cleanLanguage({
+        language: row.querySelector('[data-role="language"]').value,
+        level: row.querySelector('[data-role="level"]').value,
+      }),
+    )
+    .filter((item) => item.language);
 }
 
 function setStatus(text) {
@@ -508,6 +558,12 @@ document.getElementById("experience-add").addEventListener("click", () => {
   card.querySelector("input").focus();
 });
 
+document.getElementById("language-add").addEventListener("click", () => {
+  const row = languageRow();
+  languageList.append(row);
+  row.querySelector("input").focus();
+});
+
 profileSelect.addEventListener("change", async () => {
   const nextId = profileSelect.value;
   await save();
@@ -581,6 +637,8 @@ form.addEventListener("input", scheduleSave);
 customList.addEventListener("input", scheduleSave);
 experienceList.addEventListener("input", scheduleSave);
 experienceList.addEventListener("change", scheduleSave);
+languageList.addEventListener("input", scheduleSave);
+languageList.addEventListener("change", scheduleSave);
 window.addEventListener("pagehide", save);
 
 async function load() {

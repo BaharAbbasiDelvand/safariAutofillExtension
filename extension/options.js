@@ -108,6 +108,7 @@ const PALETTE = [
 const form = document.getElementById("profile");
 const statusEl = document.getElementById("status");
 const customList = document.getElementById("custom-list");
+const experienceList = document.getElementById("experience-list");
 const resumeInput = document.getElementById("resume-input");
 const resumeName = document.getElementById("resume-name");
 const resumeRemove = document.getElementById("resume-remove");
@@ -138,6 +139,29 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+function cleanJob(item) {
+  const text = (value) => String(value ?? "").trim();
+  const month = (value) => (/^(0[1-9]|1[0-2])$/.test(text(value)) ? text(value) : "");
+  const year = (value) => text(value).replace(/\D/g, "").slice(0, 4);
+  const current = Boolean(item?.current);
+  return {
+    title: text(item?.title),
+    company: text(item?.company),
+    location: text(item?.location),
+    startMonth: month(item?.startMonth),
+    startYear: year(item?.startYear),
+    endMonth: current ? "" : month(item?.endMonth),
+    endYear: current ? "" : year(item?.endYear),
+    current,
+    description: text(item?.description),
+  };
+}
+
 function normalize(data) {
   return {
     id: typeof data?.id === "string" && data.id ? data.id : newId(),
@@ -151,6 +175,9 @@ function normalize(data) {
       : [],
     resume: data?.resume?.dataUrl ? data.resume : null,
     blank: Array.isArray(data?.blank) ? data.blank.filter((key) => typeof key === "string") : [],
+    experience: Array.isArray(data?.experience)
+      ? data.experience.filter((item) => item && typeof item === "object").map(cleanJob)
+      : [],
   };
 }
 
@@ -213,6 +240,92 @@ function customRow(item = { match: "", answer: "" }) {
     scheduleSave();
   });
   return row;
+}
+
+function monthSelect(role, value, label) {
+  const select = el("select", { "data-role": role, "aria-label": label }, [
+    el("option", { value: "", text: "Month" }),
+    ...MONTHS.map((name, index) => el("option", { value: String(index + 1).padStart(2, "0"), text: name })),
+  ]);
+  select.value = value;
+  return select;
+}
+
+function yearInput(role, value, label) {
+  const input = el("input", { "data-role": role, inputmode: "numeric", maxlength: "4", placeholder: "Year", "aria-label": label });
+  input.value = value;
+  return input;
+}
+
+function jobField(text, control) {
+  return el("label", { class: "job-field" }, [el("span", { text }), control]);
+}
+
+function dateGroup(text, month, year) {
+  return el("div", { class: "job-field", role: "group", "aria-label": text }, [
+    el("span", { text }),
+    el("div", { class: "date-pair" }, [month, year]),
+  ]);
+}
+
+function jobCard(item = cleanJob({})) {
+  const input = (role, value, placeholder) => {
+    const node = el("input", { "data-role": role, placeholder });
+    node.value = value;
+    return node;
+  };
+  const title = input("title", item.title, "e.g. Software Engineer");
+  const company = input("company", item.company, "e.g. Acme Corp");
+  const place = input("location", item.location, "e.g. Toronto, ON");
+  const startMonth = monthSelect("startMonth", item.startMonth, "Start month");
+  const startYear = yearInput("startYear", item.startYear, "Start year");
+  const endMonth = monthSelect("endMonth", item.endMonth, "End month");
+  const endYear = yearInput("endYear", item.endYear, "End year");
+  const current = el("input", { type: "checkbox", "data-role": "current" });
+  current.checked = item.current;
+  const description = el("textarea", {
+    "data-role": "description",
+    rows: "4",
+    placeholder: "What you did there. Bullet points are fine.",
+  });
+  description.value = item.description;
+  const heading = el("strong", { class: "job-heading" });
+  const remove = el("button", { type: "button", text: "Remove" });
+  const endGroup = dateGroup("To", endMonth, endYear);
+
+  const card = el("div", { class: "job" }, [
+    el("div", { class: "job-top" }, [heading, remove]),
+    el("div", { class: "job-grid" }, [
+      jobField("Job title", title),
+      jobField("Company", company),
+      jobField("Location", place),
+      dateGroup("From", startMonth, startYear),
+      endGroup,
+      el("label", { class: "job-current" }, [current, "I currently work here"]),
+    ]),
+    jobField("Description", description),
+  ]);
+
+  const sync = () => {
+    heading.textContent = [title.value.trim(), company.value.trim()].filter(Boolean).join(" at ") || "New job";
+    endMonth.disabled = current.checked;
+    endYear.disabled = current.checked;
+    endGroup.classList.toggle("is-current", current.checked);
+  };
+  card.addEventListener("input", sync);
+  card.addEventListener("change", sync);
+  remove.addEventListener("click", () => {
+    const hasContent = title.value.trim() || company.value.trim() || description.value.trim();
+    if (hasContent && !confirm(`Remove "${heading.textContent}"?`)) return;
+    card.remove();
+    scheduleSave();
+  });
+  sync();
+  return card;
+}
+
+function renderExperience() {
+  experienceList.replaceChildren(...current().experience.map(jobCard));
 }
 
 function renderCustom() {
@@ -282,6 +395,7 @@ function render() {
     applyBlankState(toggle.dataset.blank);
   }
   renderCustom();
+  renderExperience();
   renderResume();
 }
 
@@ -303,6 +417,22 @@ function collect() {
       answer: row.querySelector('[data-role="answer"]').value.trim(),
     }))
     .filter((item) => item.match || item.answer);
+  profile.experience = [...experienceList.querySelectorAll(".job")]
+    .map((card) => {
+      const control = (role) => card.querySelector(`[data-role="${role}"]`);
+      return cleanJob({
+        title: control("title").value,
+        company: control("company").value,
+        location: control("location").value,
+        startMonth: control("startMonth").value,
+        startYear: control("startYear").value,
+        endMonth: control("endMonth").value,
+        endYear: control("endYear").value,
+        current: control("current").checked,
+        description: control("description").value,
+      });
+    })
+    .filter((job) => job.title || job.company || job.description);
 }
 
 function setStatus(text) {
@@ -370,6 +500,12 @@ document.getElementById("custom-add").addEventListener("click", () => {
   const row = customRow();
   customList.append(row);
   row.querySelector("input").focus();
+});
+
+document.getElementById("experience-add").addEventListener("click", () => {
+  const card = jobCard();
+  experienceList.append(card);
+  card.querySelector("input").focus();
 });
 
 profileSelect.addEventListener("change", async () => {
@@ -443,6 +579,8 @@ document.getElementById("import").addEventListener("change", async (event) => {
 
 form.addEventListener("input", scheduleSave);
 customList.addEventListener("input", scheduleSave);
+experienceList.addEventListener("input", scheduleSave);
+experienceList.addEventListener("change", scheduleSave);
 window.addEventListener("pagehide", save);
 
 async function load() {

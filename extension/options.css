@@ -221,3 +221,54 @@ button:hover, .button:hover { border-color: var(--accent); }
   font-style: italic;
   background: repeating-linear-gradient(135deg, transparent 0 6px, var(--border) 6px 7px);
 }
+
+#experience-list { display: grid; gap: 12px; margin-bottom: 12px; }
+
+.job {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.job input, .job select, .job textarea { background: var(--panel); }
+
+.job-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.job-heading { font-size: 14px; }
+
+.job-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+}
+
+.job-field { display: grid; gap: 4px; }
+.job-field > span { font-size: 13px; color: var(--muted); }
+
+.date-pair {
+  display: grid;
+  grid-template-columns: 1fr 76px;
+  gap: 6px;
+}
+
+.job-field.is-current { opacity: 0.45; }
+
+.job-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding-bottom: 8px;
+  cursor: pointer;
+}
+
+.job-current input { width: auto; margin: 0; }

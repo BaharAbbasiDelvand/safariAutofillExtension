@@ -489,15 +489,51 @@ function setStatus(text) {
   statusEl.textContent = text;
 }
 
+let problemEl = null;
+
+function showProblem(message) {
+  if (!problemEl) {
+    problemEl = el("p", { class: "save-problem", role: "alert" });
+    document.body.prepend(problemEl);
+  }
+  problemEl.textContent = message;
+  problemEl.hidden = false;
+}
+
+function clearProblem() {
+  if (problemEl) problemEl.hidden = true;
+}
+
+function megabytes(value) {
+  return (new Blob([JSON.stringify(value)]).size / 1024 / 1024).toFixed(1);
+}
+
+function explainSaveError(error) {
+  const reason = String(error?.message ?? error);
+  if (/quota|too large|exceed|space|size/i.test(reason)) {
+    return `Your changes aren't being saved: Safari says the saved data is too big (${megabytes(profiles)} MB, mostly resume files). Remove the resume from profiles that don't need their own copy.`;
+  }
+  return `Your changes aren't being saved: ${reason}`;
+}
+
+const pageIsCurrent = Boolean(experienceList && languageList);
+
 async function save() {
   clearTimeout(saveTimer);
-  collect();
-  if (!profiles.some((item) => item.id === activeProfileId)) activeProfileId = profiles[0].id;
+  if (!pageIsCurrent) return;
   try {
+    collect();
+    if (!profiles.some((item) => item.id === activeProfileId)) activeProfileId = profiles[0].id;
     await store.set({ profiles, activeProfileId });
+    const check = await store.get(["profiles"]);
+    const stored = check.profiles?.find((item) => item.id === editingId);
+    if (!stored || JSON.stringify(stored) !== JSON.stringify(current())) throw new Error("Safari didn't keep the change.");
     setStatus("Saved");
+    clearProblem();
+    globalThis.raBackup?.backupNow();
   } catch (error) {
-    setStatus("Couldn't save");
+    setStatus("Not saved");
+    showProblem(explainSaveError(error));
     console.error(error);
   }
 }
@@ -552,13 +588,13 @@ document.getElementById("custom-add").addEventListener("click", () => {
   row.querySelector("input").focus();
 });
 
-document.getElementById("experience-add").addEventListener("click", () => {
+document.getElementById("experience-add")?.addEventListener("click", () => {
   const card = jobCard();
   experienceList.append(card);
   card.querySelector("input").focus();
 });
 
-document.getElementById("language-add").addEventListener("click", () => {
+document.getElementById("language-add")?.addEventListener("click", () => {
   const row = languageRow();
   languageList.append(row);
   row.querySelector("input").focus();
@@ -635,13 +671,14 @@ document.getElementById("import").addEventListener("change", async (event) => {
 
 form.addEventListener("input", scheduleSave);
 customList.addEventListener("input", scheduleSave);
-experienceList.addEventListener("input", scheduleSave);
-experienceList.addEventListener("change", scheduleSave);
-languageList.addEventListener("input", scheduleSave);
-languageList.addEventListener("change", scheduleSave);
+experienceList?.addEventListener("input", scheduleSave);
+experienceList?.addEventListener("change", scheduleSave);
+languageList?.addEventListener("input", scheduleSave);
+languageList?.addEventListener("change", scheduleSave);
 window.addEventListener("pagehide", save);
 
 async function load() {
+  const restored = await (globalThis.raBackup?.restoreIfEmpty() ?? false);
   const data = await store.get(["profiles", "activeProfileId", "profile"]);
   profiles = Array.isArray(data.profiles) ? data.profiles.map(normalize) : [];
   const migrating = profiles.length === 0 && data.profile;
@@ -658,7 +695,23 @@ async function load() {
   if (migrating) {
     await store.remove("profile");
   }
+  if (restored) {
+    setStatus("Restored from backup");
+    showProblem("Safari had lost your profiles, so they were restored from the backup kept in the Resume Autofill app.");
+    problemEl.classList.add("restored");
+  }
 }
 
-buildForm();
-load();
+window.addEventListener("error", (event) => showProblem(`Something broke on this page, so changes may not save: ${event.message}`));
+window.addEventListener("unhandledrejection", (event) =>
+  showProblem(`Something broke on this page, so changes may not save: ${event.reason?.message ?? event.reason}`),
+);
+
+if (pageIsCurrent) {
+  buildForm();
+  load();
+} else {
+  showProblem(
+    "Safari is showing an old copy of this page, so changes can't be saved. Quit Safari completely (Cmd+Q), reopen it, then open Edit profiles again.",
+  );
+}

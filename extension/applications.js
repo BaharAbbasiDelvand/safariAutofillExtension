@@ -15,6 +15,7 @@ const STATUSES = [
 ];
 
 let state = { applications: [], profiles: [] };
+let restoreChecked = false;
 let filter = "all";
 let renderPending = false;
 
@@ -233,6 +234,10 @@ function showProblem(message) {
 async function load() {
   const slow = setTimeout(() => showProblem("Still waiting for Safari to hand over your saved applications…"), 3000);
   try {
+    if (!restoreChecked) {
+      restoreChecked = true;
+      await globalThis.raBackup?.restoreIfEmpty();
+    }
     state = await api.storage.local.get(["applications", "profiles"]);
     clearTimeout(slow);
     if (isEditing()) {

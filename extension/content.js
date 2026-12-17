@@ -117,6 +117,28 @@ function isVisible(el) {
   return getComputedStyle(el).visibility !== "hidden";
 }
 
+const TRAP_HINT = /honey ?pot|hp[-_]?(field|input)|bot[-_]?(field|check)|\bgotcha\b|\btrap\b/;
+const TRAP_TEXT = /leave (this )?(field |box )?(blank|empty)|do ?n.?t (fill|type|change)|if you are (a )?human|for robots/;
+
+function hiddenFromPeople(el) {
+  if (el.closest("[aria-hidden=true], [inert]")) return true;
+  if (el.tabIndex < 0) return true;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return true;
+  if (rect.right <= 0 || rect.bottom + scrollY <= 0) return true;
+  let node = el;
+  for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
+    if (Number(getComputedStyle(node).opacity) < 0.05) return true;
+  }
+  return false;
+}
+
+function looksLikeTrap(el, info) {
+  if (el.tagName === "SELECT" || el.type === "file" || el.type === "radio") return false;
+  const hint = `${el.name} ${el.id} ${el.className}`.toLowerCase();
+  return TRAP_HINT.test(hint) || TRAP_TEXT.test(info.raw.toLowerCase()) || hiddenFromPeople(el);
+}
+
 function textWithoutOptions(node) {
   const clone = node.cloneNode(true);
   clone.querySelectorAll("select, option, datalist, script, style").forEach((child) => child.remove());
@@ -268,15 +290,41 @@ function equivalent(a, b, key) {
   return clean(a) === clean(b);
 }
 
+function textCandidates(el, value, key) {
+  const list = [value];
+  if (URL_KEYS.has(key) || el.type === "url") {
+    if (/^https?:\/\//i.test(value)) list.push(value.replace(/^https?:\/\//i, ""));
+    else list.push(`https://${value}`);
+  }
+  if (key === "phone" || el.type === "tel") {
+    const digits = value.replace(/\D/g, "");
+    list.push(value.replace(/[^\d+]/g, ""), digits);
+    if (digits.length === 11 && digits.startsWith("1")) list.push(digits.slice(1));
+  }
+  return [...new Set(list.filter(Boolean))];
+}
+
+function fits(el) {
+  const validity = el.validity;
+  if (validity && (validity.typeMismatch || validity.patternMismatch || validity.badInput)) return false;
+  if (validity && (validity.rangeOverflow || validity.rangeUnderflow || validity.stepMismatch)) return false;
+  return !(el.maxLength > 0 && el.value.length > el.maxLength);
+}
+
 function fillText(el, value, key, correct) {
   const currentValue = el.value;
   const owned = currentValue.trim() && userOwns(el, currentValue);
   if (owned && !correct) return "skip";
   if (currentValue === value || (owned && equivalent(currentValue, value, key))) return "same";
-  setValue(el, value);
-  if (!el.value) return "miss";
-  ours.set(el, el.value);
-  return owned ? "corrected" : "filled";
+  for (const candidate of textCandidates(el, value, key)) {
+    setValue(el, candidate);
+    if (el.value && fits(el)) {
+      ours.set(el, el.value);
+      return owned ? "corrected" : "filled";
+    }
+  }
+  setValue(el, currentValue);
+  return "miss";
 }
 
 function fillSelect(el, value, correct) {
@@ -625,8 +673,9 @@ async function run(manual, profileId) {
       group = [...document.querySelectorAll(`input[type=radio][name="${CSS.escape(el.name)}"]`)];
     }
 
-    found += 1;
     const info = describe(el, group);
+    if (!group && looksLikeTrap(el, info)) continue;
+    found += 1;
     const match = resolve(el, info, profile);
     const previous = currentDisplay(el, group);
     let outcome = "none";

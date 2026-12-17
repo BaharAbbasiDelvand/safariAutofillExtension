@@ -45,6 +45,10 @@
         <input type="file" id="resume-input" accept=".pdf,.doc,.docx,application/pdf" hidden>
         <button type="button" id="resume-remove" hidden>Remove</button>
       </div>
+      <div class="resume-parse" id="resume-parse-row" hidden>
+        <p class="note" id="resume-parse-note">Want to fill this profile's fields from your resume? You'll see everything before it's applied.</p>
+        <button type="button" id="resume-parse" class="primary">Fill profile from resume</button>
+      </div>
     </fieldset>
 
     <form id="profile" autocomplete="off"></form>
@@ -71,7 +75,10 @@
     </fieldset>
   </main>
 
+  <dialog id="parse-dialog" aria-labelledby="parse-title"></dialog>
+
   <script src="backup.js"></script>
+  <script src="resume-parse.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

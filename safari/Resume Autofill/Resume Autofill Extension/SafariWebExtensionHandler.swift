@@ -1,3 +1,5 @@
+import AppKit
+import PDFKit
 import SafariServices
 import os.log
 
@@ -21,6 +23,8 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             reply = save(message?["data"] as? String)
         case "backup-load":
             reply = load()
+        case "resume-text":
+            reply = resumeText(message?["data"] as? String, name: message?["name"] as? String ?? "")
         default:
             reply = ["ok": false, "error": "Unknown message"]
         }
@@ -39,6 +43,40 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         } catch {
             os_log(.error, log: log, "Backup save failed: %{public}@", error.localizedDescription)
             return ["ok": false, "error": error.localizedDescription]
+        }
+    }
+
+    private func resumeText(_ base64: String?, name: String) -> [String: Any] {
+        guard let base64, let data = Data(base64Encoded: base64) else {
+            return ["ok": false, "error": "The resume file couldn't be read"]
+        }
+        let lower = name.lowercased()
+        if let pdf = PDFDocument(data: data) {
+            let pages = (0..<pdf.pageCount).compactMap { pdf.page(at: $0) }
+            let text = pages.compactMap { $0.string }.joined(separator: "\n")
+            let links = pages.flatMap { page in
+                page.annotations.compactMap { annotation in
+                    (annotation.url ?? (annotation.action as? PDFActionURL)?.url)?.absoluteString
+                }
+            }
+            return ["ok": true, "text": text, "links": Array(NSOrderedSet(array: links)) as? [String] ?? links]
+        }
+        let type: NSAttributedString.DocumentType
+        if lower.hasSuffix(".docx") {
+            type = .officeOpenXML
+        } else if lower.hasSuffix(".doc") {
+            type = .docFormat
+        } else if lower.hasSuffix(".rtf") {
+            type = .rtf
+        } else {
+            return ["ok": false, "error": "Only PDF and Word resumes can be read"]
+        }
+        do {
+            let text = try NSAttributedString(data: data, options: [.documentType: type], documentAttributes: nil).string
+            return ["ok": true, "text": text]
+        } catch {
+            os_log(.error, log: log, "Resume read failed: %{public}@", error.localizedDescription)
+            return ["ok": false, "error": "The resume file couldn't be read"]
         }
     }
 

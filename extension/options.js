@@ -373,10 +373,153 @@ function renderCustom() {
   customList.replaceChildren(...current().custom.map(customRow));
 }
 
-function renderResume() {
+function renderResume(justAdded = false) {
   const { resume } = current();
   resumeName.textContent = resume ? resume.name : "No file yet";
   resumeRemove.hidden = !resume;
+  const row = document.getElementById("resume-parse-row");
+  if (!row) return;
+  row.hidden = !resume;
+  row.classList.toggle("fresh", justAdded);
+  document.getElementById("resume-parse-note").textContent = justAdded
+    ? "New resume added. Want to fill this profile's fields from it? You'll see everything before it's applied."
+    : "Fill this profile's fields from the resume. You'll see everything before it's applied.";
+}
+
+const FIELD_LABELS = Object.fromEntries(SECTIONS.flatMap((section) => section.fields.map(([key, label]) => [key, label])));
+const APP_ID = "dev.resumeautofill.ResumeAutofill";
+
+async function readResumeText(resume) {
+  if (!api?.runtime?.sendNativeMessage) throw new Error("Reading resumes only works inside Safari.");
+  const data = resume.dataUrl.slice(resume.dataUrl.indexOf(",") + 1);
+  const reply = await api.runtime.sendNativeMessage(APP_ID, { type: "resume-text", data, name: resume.name });
+  if (!reply?.ok) throw new Error(reply?.error ?? "The Resume Autofill app didn't answer.");
+  return { text: reply.text ?? "", links: Array.isArray(reply.links) ? reply.links : [] };
+}
+
+function sameJob(a, b) {
+  const key = (job) => `${job.company} ${job.title}`.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return key(a) === key(b);
+}
+
+function dateText(month, year) {
+  if (!year) return "";
+  return month ? `${MONTHS[Number(month) - 1].slice(0, 3)} ${year}` : year;
+}
+
+function recency(job) {
+  if (job.current) return Number.MAX_SAFE_INTEGER;
+  const year = Number(job.endYear || job.startYear);
+  if (!year) return -1;
+  return year * 100 + Number((job.endYear ? job.endMonth : job.startMonth) || 0);
+}
+
+function jobSummary(job) {
+  const role = [job.title, job.company].filter(Boolean).join(" at ") || "Untitled job";
+  const end = job.current ? "Present" : dateText(job.endMonth, job.endYear);
+  const span = [dateText(job.startMonth, job.startYear), end].filter(Boolean).join(" – ");
+  return span ? `${role} · ${span}` : role;
+}
+
+function reviewRow(checked, main, detail) {
+  const box = el("input", { type: "checkbox" });
+  box.checked = checked;
+  const row = el("label", { class: "review-row" }, [box, main]);
+  if (detail) row.append(el("span", { class: "review-detail", text: detail }));
+  return { row, box };
+}
+
+function openReview(found, fileName) {
+  const profile = current();
+  const dialog = document.getElementById("parse-dialog");
+  const fieldRows = [];
+  for (const [key, value] of Object.entries(found.fields)) {
+    if (!value || !(key in FIELD_LABELS) || profile.blank.includes(key)) continue;
+    const now = profile.fields[key] ?? "";
+    if (now.trim().toLowerCase() === value.trim().toLowerCase()) continue;
+    const input = el("input", { type: "text", "aria-label": FIELD_LABELS[key] });
+    input.value = value;
+    const main = el("span", { class: "review-field" }, [el("span", { class: "review-label", text: FIELD_LABELS[key] }), input]);
+    const { row, box } = reviewRow(!now.trim(), main, now.trim() ? `Now: ${now}` : "");
+    input.addEventListener("input", () => {
+      box.checked = true;
+    });
+    fieldRows.push({ row, box, key, input });
+  }
+  const jobRows = found.experience.map((job) => {
+    const exists = profile.experience.some((item) => sameJob(item, job));
+    const { row, box } = reviewRow(!exists, el("span", { text: jobSummary(job) }), exists ? "Already in this profile" : "");
+    return { row, box, job };
+  });
+  const languageRows = found.languages.map((item) => {
+    const exists = profile.languages.some((known) => known.language.toLowerCase() === item.language.toLowerCase());
+    const level = PROFICIENCY.find((option) => option.value === item.level)?.text;
+    const label = level ? `${item.language} · ${level}` : `${item.language} · level not stated`;
+    const { row, box } = reviewRow(!exists, el("span", { text: label }), exists ? "Already in this profile" : "");
+    return { row, box, item };
+  });
+
+  const total = fieldRows.length + jobRows.length + languageRows.length;
+  const apply = el("button", { type: "button", class: "primary" });
+  const cancel = el("button", { type: "button", text: "Cancel" });
+  const all = [...fieldRows, ...jobRows, ...languageRows];
+  const countChecked = () => {
+    const count = all.filter((entry) => entry.box.checked).length;
+    apply.textContent = count ? `Apply ${count} item${count === 1 ? "" : "s"}` : "Nothing selected";
+    apply.disabled = count === 0;
+  };
+
+  const group = (title, rows) =>
+    rows.length ? el("section", { class: "review-group" }, [el("h3", { text: title }), ...rows.map((entry) => entry.row)]) : null;
+  const body = total
+    ? [
+        el("p", { class: "note", text: "Ticked items get applied. Items that would replace something you already have start unticked. You can edit a value before applying." }),
+        group("Fields", fieldRows),
+        group("Work experience", jobRows),
+        group("Languages", languageRows),
+      ].filter(Boolean)
+    : [el("p", { class: "note", text: "Nothing new found: this profile already has everything the parser could read from the resume." })];
+
+  dialog.replaceChildren(
+    el("h2", { id: "parse-title", text: `From ${fileName}` }),
+    el("div", { class: "review-body" }, body),
+    el("div", { class: "review-actions" }, total ? [cancel, apply] : [cancel]),
+  );
+  dialog.onchange = countChecked;
+  countChecked();
+  cancel.addEventListener("click", () => dialog.close());
+  apply.addEventListener("click", async () => {
+    collect();
+    for (const entry of fieldRows) if (entry.box.checked) profile.fields[entry.key] = entry.input.value.trim();
+    const addedJobs = jobRows.filter((entry) => entry.box.checked);
+    for (const entry of addedJobs) profile.experience.push(cleanJob(entry.job));
+    if (addedJobs.length) profile.experience.sort((a, b) => recency(b) - recency(a));
+    for (const entry of languageRows) if (entry.box.checked) profile.languages.push(cleanLanguage(entry.item));
+    const applied = all.filter((entry) => entry.box.checked).length;
+    dialog.close();
+    render();
+    await save();
+    setStatus(`Filled ${applied} item${applied === 1 ? "" : "s"} from resume`);
+  });
+  dialog.showModal();
+}
+
+async function parseCurrentResume() {
+  const button = document.getElementById("resume-parse");
+  const resume = current().resume;
+  if (!resume) return;
+  button.disabled = true;
+  button.textContent = "Reading resume…";
+  try {
+    const { text, links } = await readResumeText(resume);
+    if (!text.trim()) throw new Error("No text found in the file. If it's a scanned image, the parser can't read it.");
+    openReview(globalThis.raParseResume(text, links), resume.name);
+  } catch (error) {
+    showProblem(`Couldn't read the resume: ${error?.message ?? error}`);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Fill profile from resume";
+  }
 }
 
 function nextColor() {
@@ -572,7 +715,7 @@ resumeInput.addEventListener("change", async () => {
     return;
   }
   current().resume = { name: file.name, type: file.type || "application/pdf", dataUrl: await readAsDataUrl(file) };
-  renderResume();
+  renderResume(true);
   await save();
 });
 
@@ -599,6 +742,8 @@ document.getElementById("language-add")?.addEventListener("click", () => {
   languageList.append(row);
   row.querySelector("input").focus();
 });
+
+document.getElementById("resume-parse")?.addEventListener("click", parseCurrentResume);
 
 profileSelect.addEventListener("change", async () => {
   const nextId = profileSelect.value;

@@ -632,14 +632,27 @@ function setStatus(text) {
   statusEl.textContent = text;
 }
 
+function stableJson(value) {
+  return JSON.stringify(value, (key, item) =>
+    item && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(Object.keys(item).sort().map((name) => [name, item[name]]))
+      : item,
+  );
+}
+
 let problemEl = null;
 
 function showProblem(message) {
   if (!problemEl) {
-    problemEl = el("p", { class: "save-problem", role: "alert" });
-    document.body.prepend(problemEl);
+    const close = el("button", { type: "button", class: "save-problem-close", "aria-label": "Dismiss", text: "×" });
+    problemEl = el("div", { class: "save-problem", role: "alert" }, [el("span"), close]);
+    close.addEventListener("click", () => {
+      problemEl.hidden = true;
+    });
+    document.body.append(problemEl);
   }
-  problemEl.textContent = message;
+  problemEl.classList.remove("restored");
+  problemEl.firstChild.textContent = message;
   problemEl.hidden = false;
 }
 
@@ -670,7 +683,7 @@ async function save() {
     await store.set({ profiles, activeProfileId });
     const check = await store.get(["profiles"]);
     const stored = check.profiles?.find((item) => item.id === editingId);
-    if (!stored || JSON.stringify(stored) !== JSON.stringify(current())) throw new Error("Safari didn't keep the change.");
+    if (!stored || stableJson(stored) !== stableJson(current())) throw new Error("Safari didn't keep the change.");
     setStatus("Saved");
     clearProblem();
     globalThis.raBackup?.backupNow();

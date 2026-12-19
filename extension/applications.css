@@ -248,6 +248,7 @@ td a:hover { text-decoration: underline; }
 .status-cell { width: 136px; }
 .notes { width: 22%; }
 .date { width: 112px; }
+.fill { width: 84px; white-space: nowrap; }
 .actions { width: 40px; padding-left: 0; }
 
 .empty.problem {
@@ -256,3 +257,30 @@ td a:hover { text-decoration: underline; }
   border-color: #f2c4b8;
   background: #fff4f0;
 }
+
+.stats { margin-bottom: 24px; }
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.tile .value { font-size: 28px; font-weight: 700; line-height: 1.1; }
+.tile .label { margin-top: 2px; font-weight: 600; }
+.tile .detail { margin-top: 6px; color: var(--muted); font-size: 12px; }
+
+.sites { margin-top: 12px; }
+.sites summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; padding: 4px 0; }
+.sites .table-wrap { margin-top: 8px; }
+.sites td.strong { font-weight: 600; }
+
+.fill .edited { display: block; color: var(--muted); font-size: 11px; }
+.fill.muted { color: var(--muted); }

@@ -3,6 +3,7 @@ const api = globalThis.browser ?? globalThis.chrome;
 const groupsEl = document.getElementById("groups");
 const filtersEl = document.getElementById("filters");
 const empty = document.getElementById("empty");
+const statsEl = document.getElementById("stats");
 
 const FALLBACK_COLOR = "#e8e1ea";
 
@@ -152,9 +153,111 @@ function row(item) {
     el("td", {}, [inlineInput(item, "role", "Role")]),
     el("td", { class: "status-cell" }, [statusSelect(item)]),
     el("td", { class: "notes" }, [inlineInput(item, "notes", "Add a note")]),
+    fillCell(item),
     el("td", { class: "date", text: formatDate(item.lastFilledAt) }),
     el("td", { class: "actions" }, [remove]),
   ]);
+}
+
+function hasFill(item) {
+  return Number.isFinite(item.fill?.answered) && Number.isFinite(item.fill?.needsYou);
+}
+
+function hasReview(item) {
+  return Number.isFinite(item.fill?.kept) && Number.isFinite(item.fill?.changed);
+}
+
+function tally(items) {
+  const measured = items.filter(hasFill);
+  const reviewed = items.filter(hasReview);
+  const answered = measured.reduce((sum, item) => sum + item.fill.answered, 0);
+  const needsYou = measured.reduce((sum, item) => sum + item.fill.needsYou, 0);
+  const kept = reviewed.reduce((sum, item) => sum + item.fill.kept, 0);
+  const changed = reviewed.reduce((sum, item) => sum + item.fill.changed, 0);
+  return { measured: measured.length, reviewed: reviewed.length, answered, needsYou, kept, changed };
+}
+
+function percent(part, whole) {
+  return whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—";
+}
+
+function fillCell(item) {
+  if (!hasFill(item)) return el("td", { class: "fill muted", text: "—", title: "Filled before stats were recorded" });
+  const { answered, needsYou } = item.fill;
+  const parts = [`${answered} filled`];
+  if (needsYou) parts.push(`${needsYou} for you`);
+  const cell = el("td", { class: "fill" }, [el("span", { text: percent(answered, answered + needsYou) })]);
+  if (hasReview(item) && item.fill.changed) {
+    cell.append(el("span", { class: "edited", text: `${item.fill.changed} edited` }));
+    parts.push(`${item.fill.changed} edited before submitting`);
+  }
+  cell.title = parts.join(" · ");
+  return cell;
+}
+
+function tile(value, label, detail) {
+  return el("div", { class: "tile" }, [
+    el("div", { class: "value", text: value }),
+    el("div", { class: "label", text: label }),
+    el("div", { class: "detail", text: detail }),
+  ]);
+}
+
+function renderStats(items) {
+  const all = tally(items);
+  statsEl.hidden = all.measured === 0;
+  if (statsEl.hidden) return statsEl.replaceChildren();
+
+  const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  const tiles = el("div", { class: "tiles" }, [
+    tile(
+      percent(all.answered, all.answered + all.needsYou),
+      "of fields filled for you",
+      `${all.answered} of ${all.answered + all.needsYou} fields across ${plural(all.measured, "application")}`,
+    ),
+    tile(
+      percent(all.kept, all.kept + all.changed),
+      "kept without edits",
+      all.reviewed
+        ? `${all.changed} of ${all.kept + all.changed} answers edited across ${plural(all.reviewed, "submitted application")}`
+        : "Shows up once you submit an application you filled",
+    ),
+    tile(
+      percent(items.filter((item) => hasFill(item) && item.fill.needsYou === 0).length, all.measured),
+      "fully filled",
+      "Applications with nothing left for you",
+    ),
+  ]);
+
+  const sites = new Map();
+  for (const item of items.filter(hasFill)) {
+    const name = item.site || "Company site";
+    if (!sites.has(name)) sites.set(name, []);
+    sites.get(name).push(item);
+  }
+  const siteRows = [...sites]
+    .map(([name, siteItems]) => [name, tally(siteItems)])
+    .sort((a, b) => b[1].measured - a[1].measured || a[0].localeCompare(b[0]))
+    .map(([name, stats]) =>
+      el("tr", {}, [
+        el("td", { class: "strong", text: name }),
+        el("td", { text: String(stats.measured) }),
+        el("td", { text: percent(stats.answered, stats.answered + stats.needsYou) }),
+        el("td", { text: stats.reviewed ? percent(stats.kept, stats.kept + stats.changed) : "—" }),
+      ]),
+    );
+  const siteTable = el("details", { class: "sites" }, [
+    el("summary", { text: `By job site (${sites.size})` }),
+    el("div", { class: "table-wrap" }, [
+      el("table", {}, [
+        el("thead", {}, [
+          el("tr", {}, ["Site", "Applications", "Fields filled", "Kept without edits"].map((heading) => el("th", { text: heading }))),
+        ]),
+        el("tbody", {}, siteRows),
+      ]),
+    ]),
+  ]);
+  statsEl.replaceChildren(tiles, siteTable);
 }
 
 function summaryText(items) {
@@ -180,6 +283,7 @@ function groupSection(group) {
             ["Role", "role"],
             ["Status", "status-cell"],
             ["Notes", "notes"],
+            ["Fields", "fill"],
             ["Filled", "date"],
             ["", "actions"],
           ].map(([heading, className]) => el("th", { class: className, text: heading })),
@@ -216,7 +320,9 @@ function render() {
     chip("all", "All", total),
     ...groups.map((group) => chip(group.key, group.name, group.items.length, group.color)),
   );
-  groupsEl.replaceChildren(...groups.filter((group) => filter === "all" || group.key === filter).map(groupSection));
+  const shown = groups.filter((group) => filter === "all" || group.key === filter);
+  renderStats(shown.flatMap((group) => group.items));
+  groupsEl.replaceChildren(...shown.map(groupSection));
 }
 
 function isEditing() {
@@ -266,7 +372,7 @@ function csvCell(value) {
 
 function exportCsv() {
   const groups = buildGroups().filter((group) => filter === "all" || group.key === filter);
-  const header = ["Company", "Role", "Profile", "Status", "Notes", "First filled", "Last filled", "Link"];
+  const header = ["Company", "Role", "Profile", "Status", "Notes", "Site", "Fields filled", "Fields left for you", "Answers kept", "Answers edited", "First filled", "Last filled", "Link"];
   const lines = [header.map(csvCell).join(",")];
   for (const group of groups) {
     for (const item of group.items) {
@@ -277,6 +383,11 @@ function exportCsv() {
           group.name,
           statusOf(item).label,
           item.notes,
+          item.site ?? "",
+          item.fill?.answered ?? "",
+          item.fill?.needsYou ?? "",
+          item.fill?.kept ?? "",
+          item.fill?.changed ?? "",
           formatDate(item.firstFilledAt),
           formatDate(item.lastFilledAt),
           item.url,

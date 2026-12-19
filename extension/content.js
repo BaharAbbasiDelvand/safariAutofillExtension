@@ -125,6 +125,48 @@ const OTHER_SECTION = /\beducation\b|\bschool\b|\bdegrees?\b|\breferences?\b/;
 
 const processed = new WeakSet();
 const ours = new WeakMap();
+const answers = new Map();
+
+function answerKey(el, group) {
+  return group ? group[0] : el;
+}
+
+function answerValue(el, group) {
+  return el.type === "checkbox" ? el.checked : currentDisplay(el, group);
+}
+
+function rememberAnswer(el, group) {
+  if (el.type === "file") return;
+  answers.set(answerKey(el, group), { el, group, value: answerValue(el, group), changed: false });
+}
+
+function recheckAnswer(entry) {
+  if (entry.el.isConnected) entry.changed = answerValue(entry.el, entry.group) !== entry.value;
+}
+
+function noticeEdit(event) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const key =
+    target.type === "radio" && target.name
+      ? document.querySelector(`input[type=radio][name="${CSS.escape(target.name)}"]`)
+      : target;
+  const entry = answers.get(key);
+  if (entry) recheckAnswer(entry);
+}
+
+document.addEventListener("input", noticeEdit, true);
+document.addEventListener("change", noticeEdit, true);
+
+function answerReview() {
+  if (!answers.size) return null;
+  let changed = 0;
+  for (const entry of answers.values()) {
+    recheckAnswer(entry);
+    if (entry.changed) changed += 1;
+  }
+  return { kept: answers.size - changed, changed, reviewedAt: new Date().toISOString() };
+}
 
 function normalize(text) {
   return String(text ?? "")
@@ -923,7 +965,7 @@ function fillSnapshot() {
   };
 }
 
-async function logApplication(profile, { applied = false, fill = null } = {}) {
+async function logApplication(profile, { applied = false, fill = null, review = null } = {}) {
   const url = applicationUrl();
   const legacyUrl = `${location.origin}${location.pathname}`;
   const now = new Date().toISOString();
@@ -937,6 +979,7 @@ async function logApplication(profile, { applied = false, fill = null } = {}) {
     existing.lastFilledAt = now;
     existing.site = siteName();
     if (fill) existing.fill = fill;
+    if (review) existing.fill = { ...existing.fill, ...review };
     if (applied) {
       existing.appliedAt = now;
       if (existing.status === "filled") existing.status = "applied";
@@ -954,7 +997,7 @@ async function logApplication(profile, { applied = false, fill = null } = {}) {
       lastFilledAt: now,
       appliedAt: applied ? now : null,
       site: siteName(),
-      fill,
+      fill: review ? { ...fill, ...review } : fill,
     });
   }
   await api.storage.local.set({ applications: list });
@@ -983,7 +1026,7 @@ function isSubmitControl(target) {
 }
 
 function markApplied() {
-  if (engagedProfile) logOnce(engagedProfile, { applied: true });
+  if (engagedProfile) logOnce(engagedProfile, { applied: true, review: answerReview() });
 }
 
 document.addEventListener("submit", markApplied, true);
@@ -1045,6 +1088,8 @@ async function run(manual, profileId) {
 
     if (outcome === "cleared" || outcome === "filled") unmarkCorrected(target);
     if (outcome === "cleared") target.classList.remove("ra-filled");
+    if (outcome === "cleared") answers.delete(answerKey(el, group));
+    if (outcome === "filled" || outcome === "corrected" || outcome === "same") rememberAnswer(el, group);
 
     if (outcome === "corrected") {
       corrected += 1;
@@ -1077,6 +1122,7 @@ async function run(manual, profileId) {
     const target = markTarget(box, null);
     if (box.checked === want) {
       target.classList.add("ra-filled");
+      rememberAnswer(box, null);
       continue;
     }
     if (!want && ours.get(box) !== true) continue;
@@ -1086,6 +1132,7 @@ async function run(manual, profileId) {
       box.dispatchEvent(new Event("change", { bubbles: true }));
     }
     ours.set(box, want);
+    rememberAnswer(box, null);
     processed.add(box);
     filled += 1;
     target.classList.remove("ra-check");

@@ -885,7 +885,45 @@ function applicationUrl() {
   return `${location.origin}${path}${query ? `?${query}` : ""}`;
 }
 
-async function logApplication(profile, { applied = false } = {}) {
+const SITE_NAMES = [
+  ["greenhouse.io", "Greenhouse"],
+  ["lever.co", "Lever"],
+  ["myworkdayjobs.com", "Workday"],
+  ["myworkdaysite.com", "Workday"],
+  ["workday.com", "Workday"],
+  ["ashbyhq.com", "Ashby"],
+  ["smartrecruiters.com", "SmartRecruiters"],
+  ["workable.com", "Workable"],
+  ["jobvite.com", "Jobvite"],
+  ["icims.com", "iCIMS"],
+  ["bamboohr.com", "BambooHR"],
+  ["rippling.com", "Rippling"],
+  ["breezy.hr", "Breezy"],
+  ["recruitee.com", "Recruitee"],
+  ["teamtailor.com", "Teamtailor"],
+  ["personio.com", "Personio"],
+  ["personio.de", "Personio"],
+  ["applytojob.com", "JazzHR"],
+  ["jazzhr.com", "JazzHR"],
+  ["successfactors.com", "SuccessFactors"],
+  ["taleo.net", "Taleo"],
+  ["wellfound.com", "Wellfound"],
+];
+
+function siteName() {
+  const host = location.hostname;
+  return SITE_NAMES.find(([domain]) => host === domain || host.endsWith(`.${domain}`))?.[1] ?? "Company site";
+}
+
+function fillSnapshot() {
+  return {
+    answered: document.querySelectorAll(".ra-filled, .ra-corrected").length,
+    needsYou: document.querySelectorAll(".ra-check").length,
+    at: new Date().toISOString(),
+  };
+}
+
+async function logApplication(profile, { applied = false, fill = null } = {}) {
   const url = applicationUrl();
   const legacyUrl = `${location.origin}${location.pathname}`;
   const now = new Date().toISOString();
@@ -897,6 +935,8 @@ async function logApplication(profile, { applied = false } = {}) {
     existing.profileId = profile.id ?? null;
     existing.profileName = profile.name ?? "";
     existing.lastFilledAt = now;
+    existing.site = siteName();
+    if (fill) existing.fill = fill;
     if (applied) {
       existing.appliedAt = now;
       if (existing.status === "filled") existing.status = "applied";
@@ -913,6 +953,8 @@ async function logApplication(profile, { applied = false } = {}) {
       firstFilledAt: now,
       lastFilledAt: now,
       appliedAt: applied ? now : null,
+      site: siteName(),
+      fill,
     });
   }
   await api.storage.local.set({ applications: list });
@@ -1052,7 +1094,7 @@ async function run(manual, profileId) {
 
   const isApplicationForm = filled + corrected > 0 || found >= 3;
   if (isApplicationForm) engagedProfile = profile;
-  if (filled + corrected > 0 || (manual && isApplicationForm)) await logOnce(profile);
+  if (filled + corrected > 0 || (manual && isApplicationForm)) await logOnce(profile, { fill: fillSnapshot() });
 
   return { found: found > 0, noProfile: false, filled, corrected, check, profileName: profile.name ?? "" };
 }

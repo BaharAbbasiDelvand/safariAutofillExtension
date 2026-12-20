@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Searchable pickers</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 24px auto; }
+    label { display: block; font-size: 14px; margin: 14px 0 4px; }
+    .control { position: relative; display: flex; align-items: center; border: 1px solid #bbb; border-radius: 4px; min-height: 34px; padding: 0 8px; }
+    .single-value, .placeholder { position: absolute; left: 8px; pointer-events: none; }
+    .placeholder { color: #999; }
+    .control input { border: 0; outline: 0; flex: 1; font: inherit; background: transparent; }
+    .menu { position: absolute; left: 0; right: 0; top: 100%; background: #fff; border: 1px solid #bbb; z-index: 5; max-height: 160px; overflow: auto; }
+    .option { padding: 6px 8px; cursor: pointer; }
+    .option:hover { background: #eef; }
+    input.plain { width: 100%; padding: 6px; }
+  </style>
+</head>
+<body>
+  <h2>Searchable pickers</h2>
+  <form>
+    <label id="country-label">Country *</label>
+    <div class="picker" data-name="country" data-options="Canada|United States|United Kingdom|Mexico|Iran"></div>
+
+    <label id="school-label">School</label>
+    <div class="picker" data-name="school" data-options="University of Toronto|University of Waterloo|McGill University|York University" data-async="1"></div>
+
+    <label id="degree-label">Degree</label>
+    <div class="picker" data-name="degree" data-options="High School|Bachelor's Degree|Master's Degree|PhD"></div>
+
+    <label id="auth-label">Are you legally authorized to work in this country?</label>
+    <div class="picker" data-name="workAuthorized" data-options="Yes|No"></div>
+
+    <label id="sponsor-label">Will you now or in the future require sponsorship?</label>
+    <div class="picker" data-name="needsSponsorship" data-options="Yes, I will|No, I won't"></div>
+
+    <label for="city">City</label>
+    <input id="city" class="plain" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false">
+  </form>
+
+  <script>
+    let uid = 0;
+    for (const host of document.querySelectorAll(".picker")) {
+      uid += 1;
+      const all = host.dataset.options.split("|");
+      const labelId = host.previousElementSibling.id;
+      const menuId = `picker-${uid}-listbox`;
+      host.innerHTML = `
+        <div class="control">
+          <div class="placeholder">Select...</div>
+          <div class="single-value" hidden></div>
+          <input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="true" aria-labelledby="${labelId}" id="picker-${uid}-input" autocomplete="off">
+        </div>
+        <input type="hidden" name="${host.dataset.name}">`;
+      const control = host.querySelector(".control");
+      const input = host.querySelector("input[role=combobox]");
+      const hidden = host.querySelector("input[type=hidden]");
+      const single = host.querySelector(".single-value");
+      const placeholder = host.querySelector(".placeholder");
+      let menu = null;
+
+      const refresh = () => {
+        const chosen = hidden.value;
+        single.textContent = chosen;
+        single.hidden = !chosen || Boolean(input.value);
+        placeholder.hidden = Boolean(chosen) || Boolean(input.value);
+      };
+      const close = () => {
+        menu?.remove();
+        menu = null;
+        input.setAttribute("aria-expanded", "false");
+        input.removeAttribute("aria-controls");
+      };
+      const open = () => {
+        const query = input.value.toLowerCase();
+        const show = () => {
+          close();
+          menu = document.createElement("div");
+          menu.className = "menu";
+          menu.id = menuId;
+          menu.setAttribute("role", "listbox");
+          for (const [index, text] of all.filter((item) => item.toLowerCase().includes(query)).entries()) {
+            const option = document.createElement("div");
+            option.className = "option";
+            option.id = `picker-${uid}-option-${index}`;
+            option.setAttribute("role", "option");
+            option.textContent = text;
+            option.addEventListener("mousedown", (event) => event.preventDefault());
+            option.addEventListener("click", () => {
+              hidden.value = text;
+              input.value = "";
+              close();
+              refresh();
+            });
+            menu.append(option);
+          }
+          if (!menu.children.length) menu.innerHTML = `<div class="notice">No options</div>`;
+          control.append(menu);
+          input.setAttribute("aria-expanded", "true");
+          input.setAttribute("aria-controls", menuId);
+        };
+        if (host.dataset.async) setTimeout(show, 250);
+        else show();
+      };
+      input.addEventListener("input", () => {
+        refresh();
+        open();
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" && !menu) open();
+      });
+      input.addEventListener("blur", () => {
+        input.value = "";
+        close();
+        refresh();
+      });
+      control.addEventListener("mousedown", (event) => {
+        if (event.target !== input && !event.target.closest(".menu")) {
+          event.preventDefault();
+          input.focus();
+          open();
+        }
+      });
+    }
+  </script>
+  <script src="shim.js"></script>
+  <script src="../extension/content.js"></script>
+</body>
+</html>

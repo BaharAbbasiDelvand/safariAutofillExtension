@@ -207,7 +207,9 @@ function hiddenFromPeople(el) {
 function looksLikeTrap(el, info) {
   if (el.tagName === "SELECT" || el.type === "file" || el.type === "radio") return false;
   const hint = `${el.name} ${el.id} ${el.className}`.toLowerCase();
-  return TRAP_HINT.test(hint) || TRAP_TEXT.test(info.raw.toLowerCase()) || hiddenFromPeople(el);
+  if (TRAP_HINT.test(hint) || TRAP_TEXT.test(info.raw.toLowerCase())) return true;
+  if (isPicker(el)) return Boolean(el.closest("[aria-hidden=true], [inert]"));
+  return hiddenFromPeople(el);
 }
 
 function textWithoutOptions(node) {
@@ -617,6 +619,160 @@ function pickOption(options, value) {
   );
 }
 
+const PLACEHOLDER_TEXT = /^(select|choose|please select|search|start typing|type to search|no options)\b|^-+$/i;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(check, timeout) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const result = check();
+    if (result) return result;
+    if (Date.now() > end) return null;
+    await sleep(60);
+  }
+}
+
+function isShown(node) {
+  return node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden";
+}
+
+function isPicker(el) {
+  if (el.tagName !== "INPUT" || ["radio", "file", "checkbox"].includes(el.type)) return false;
+  const autocomplete = el.getAttribute("aria-autocomplete");
+  return el.getAttribute("role") === "combobox" || autocomplete === "list" || autocomplete === "both";
+}
+
+function pickerBox(el) {
+  let best = null;
+  let node = el.parentElement;
+  for (let depth = 0; node && node !== document.body && depth < 3; depth += 1, node = node.parentElement) {
+    const fields = [...node.querySelectorAll(FIELD_SELECTOR)];
+    if (!fields.every((field) => field === el) || node.querySelector("label, legend, h1, h2, h3, h4, h5, h6")) break;
+    best = node;
+  }
+  return best;
+}
+
+function pickerDisplay(el) {
+  const box = pickerBox(el);
+  if (!box) return el.value.trim();
+  const clone = box.cloneNode(true);
+  clone
+    .querySelectorAll(
+      'input, select, textarea, script, style, [hidden], [aria-hidden="true"], [aria-live], [role=listbox], [role=option], [role=status], [class*="placeholder" i], [class*="menu" i], [class*="a11y" i], [class*="sr-only" i], [class*="visually-hidden" i]',
+    )
+    .forEach((node) => node.remove());
+  const text = clone.textContent.replace(/\s+/g, " ").trim();
+  if (text && !PLACEHOLDER_TEXT.test(text)) return text;
+  return el.value.trim();
+}
+
+function press(node) {
+  const options = { bubbles: true, cancelable: true, view: window, button: 0 };
+  const Pointer = window.PointerEvent ?? MouseEvent;
+  node.dispatchEvent(new Pointer("pointerdown", options));
+  node.dispatchEvent(new MouseEvent("mousedown", options));
+  node.dispatchEvent(new Pointer("pointerup", options));
+  node.dispatchEvent(new MouseEvent("mouseup", options));
+  node.dispatchEvent(new MouseEvent("click", options));
+}
+
+function focusOn(el) {
+  el.focus();
+  if (document.hasFocus()) return;
+  el.dispatchEvent(new FocusEvent("focus"));
+  el.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+}
+
+function leave(el) {
+  const wasActive = document.activeElement === el;
+  el.blur();
+  if (document.hasFocus() && wasActive) return;
+  el.dispatchEvent(new FocusEvent("blur"));
+  el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+}
+
+function typeInto(el, text) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, text);
+  el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+}
+
+function pressKey(el, name) {
+  const options = { key: name, code: name, bubbles: true, cancelable: true };
+  el.dispatchEvent(new KeyboardEvent("keydown", options));
+  el.dispatchEvent(new KeyboardEvent("keyup", options));
+}
+
+function openLists(el) {
+  const ids = `${el.getAttribute("aria-controls") ?? ""} ${el.getAttribute("aria-owns") ?? ""}`.split(/\s+/).filter(Boolean);
+  const named = ids.map((id) => document.getElementById(id)).filter((node) => node && isShown(node));
+  return named.length ? named : [...document.querySelectorAll("[role=listbox]")].filter(isShown);
+}
+
+function listOptions(el) {
+  const lists = openLists(el);
+  let options = lists.flatMap((list) => [...list.querySelectorAll("[role=option]")]);
+  if (!options.length) options = [...document.querySelectorAll('[id*="-option-"]')];
+  return options.filter((option) => isShown(option) && option.getAttribute("aria-disabled") !== "true");
+}
+
+async function showOptions(el, query) {
+  focusOn(el);
+  typeInto(el, query);
+  if (!query) pressKey(el, "ArrowDown");
+  await sleep(120);
+  const options = await waitFor(() => {
+    const found = listOptions(el);
+    return found.length ? found : null;
+  }, 1500);
+  if (options) return options;
+  return openLists(el).length || el.getAttribute("aria-expanded") === "true" ? [] : null;
+}
+
+function optionChoices(options) {
+  return options.map((node) => ({ text: node.textContent.replace(/\s+/g, " ").trim(), value: node.textContent.trim(), node }));
+}
+
+function showsChoice(el, text) {
+  const shown = pickerDisplay(el);
+  return shown && pickOption([{ text: shown, value: shown }], text) ? shown : null;
+}
+
+async function fillPicker(el, value, correct) {
+  const current = pickerDisplay(el);
+  const owned = Boolean(current) && ours.get(el) !== current;
+  if (owned && !correct) return "skip";
+  if (current && pickOption([{ text: current, value: current }], value)) return "same";
+
+  const firstWord = value.split(/[\s,]+/)[0];
+  for (const query of [...new Set([value, firstWord, ""])]) {
+    const options = await showOptions(el, query);
+    if (options === null) {
+      if (query !== value) break;
+      leave(el);
+      await sleep(80);
+      if (el.value.trim() && fits(el)) {
+        ours.set(el, pickerDisplay(el));
+        return owned ? "corrected" : "filled";
+      }
+      return owned ? "skip" : "miss";
+    }
+    const choice = pickOption(optionChoices(options), value);
+    if (!choice) continue;
+    press(choice.node);
+    const shown = (await waitFor(() => showsChoice(el, choice.text), 800)) ?? (pickerBox(el) ? null : choice.text);
+    if (shown) {
+      leave(el);
+      ours.set(el, shown);
+      return owned ? "corrected" : "filled";
+    }
+  }
+  if (el.value) typeInto(el, "");
+  pressKey(el, "Escape");
+  leave(el);
+  return owned ? "skip" : "miss";
+}
+
 function radioLabel(radio) {
   return (
     [...(radio.labels ?? [])].map((label) => label.textContent).join(" ") ||
@@ -743,6 +899,7 @@ function apply(el, group, { key, value }, manual) {
   if (el.type === "file") return attachFile(el, value);
   if (group) return fillRadio(group, value, correct);
   if (el.tagName === "SELECT") return fillSelect(el, value, correct);
+  if (isPicker(el)) return fillPicker(el, value, correct);
   return fillText(el, value, key, correct);
 }
 
@@ -752,11 +909,12 @@ function currentDisplay(el, group) {
     return checked ? radioLabel(checked).trim() : "";
   }
   if (el.tagName === "SELECT") return el.selectedIndex > 0 ? el.options[el.selectedIndex].text.trim() : "";
+  if (isPicker(el)) return pickerDisplay(el);
   return el.value;
 }
 
 function keepBlank(el, group, manual) {
-  if (group || el.type === "file") return "none";
+  if (group || el.type === "file" || isPicker(el)) return "none";
   const currentValue = el.tagName === "SELECT" ? (el.selectedIndex > 0 ? el.value : "") : el.value;
   if (!currentValue.trim()) return "same";
   const owned = ours.get(el) === currentValue;
@@ -772,7 +930,7 @@ function keepBlank(el, group, manual) {
 }
 
 function clearOwned(el, group) {
-  if (group || el.type === "file") return false;
+  if (group || el.type === "file" || isPicker(el)) return false;
   const currentValue = el.tagName === "SELECT" ? (el.selectedIndex > 0 ? el.value : "") : el.value;
   if (!currentValue || ours.get(el) !== currentValue) return false;
   if (el.tagName === "SELECT") {
@@ -788,6 +946,7 @@ function clearOwned(el, group) {
 function isEmpty(el, group) {
   if (group) return !group.some((radio) => radio.checked);
   if (el.type === "file") return !el.files?.length;
+  if (isPicker(el)) return !pickerDisplay(el);
   return !el.value.trim();
 }
 
@@ -800,7 +959,7 @@ function isRequired(el, group, raw) {
 }
 
 function markTarget(el, group) {
-  let node = group ? el.closest("fieldset, [role=radiogroup]") ?? el.parentElement?.parentElement : el;
+  let node = group ? el.closest("fieldset, [role=radiogroup]") ?? el.parentElement?.parentElement : isPicker(el) ? pickerBox(el) ?? el : el;
   while (node && node !== document.body && node.getClientRects().length === 0) node = node.parentElement;
   return node ?? el;
 }
@@ -1049,7 +1208,20 @@ async function pickProfile(profileId) {
   );
 }
 
-async function run(manual, profileId) {
+let queue = Promise.resolve();
+
+function run(manual, profileId) {
+  const next = queue.then(() => fillPage(manual, profileId));
+  queue = next.catch(() => {});
+  return next;
+}
+
+function userIsTyping() {
+  const active = document.activeElement;
+  return Boolean(active && active !== document.body && active.matches?.("input, textarea, select, [contenteditable]"));
+}
+
+async function fillPage(manual, profileId) {
   const profile = await pickProfile(profileId);
   const elements = [...document.querySelectorAll(FIELD_SELECTOR)];
   if (!profile?.fields) return { found: elements.length > 0, noProfile: true, filled: 0, check: 0 };
@@ -1067,6 +1239,7 @@ async function run(manual, profileId) {
   for (const el of fields) {
     if (el.disabled || el.readOnly || !isVisible(el)) continue;
     if (!manual && processed.has(el)) continue;
+    if (!manual && isPicker(el) && userIsTyping()) continue;
 
     let group = null;
     if (el.type === "radio") {
@@ -1082,7 +1255,7 @@ async function run(manual, profileId) {
     const previous = currentDisplay(el, group);
     let outcome = "none";
     if (match?.blank) outcome = keepBlank(el, group, manual);
-    else if (match?.value) outcome = apply(el, group, match, manual);
+    else if (match?.value) outcome = await apply(el, group, match, manual);
     else if (manual && clearOwned(el, group)) outcome = "cleared";
     const target = markTarget(el, group);
 

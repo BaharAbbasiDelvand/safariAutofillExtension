@@ -24,7 +24,10 @@
   ],
   "background": {
     "scripts": [
+      "config.js",
+      "auth.js",
       "backup.js",
+      "sync.js",
       "background.js"
     ]
   },

@@ -14,6 +14,8 @@
   const codeInput = document.getElementById("sync-code-input");
   const codeEmail = document.getElementById("sync-code-email");
   const who = document.getElementById("sync-who");
+  const when = document.getElementById("sync-when");
+  const sync = globalThis.raSync;
   const message = document.getElementById("sync-message");
 
   if (!auth?.configured()) return;
@@ -43,10 +45,39 @@
     if (view === "email") emailInput.focus();
   }
 
+  function ago(time) {
+    const minutes = Math.round((Date.now() - time) / 60000);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    return hours < 24 ? `${hours} h ago` : new Date(time).toLocaleDateString();
+  }
+
+  async function syncAndShow() {
+    if (!sync) return;
+    when.textContent = "Syncing…";
+    const result = await sync.syncNow();
+    if (result?.applied) {
+      location.reload();
+      return;
+    }
+    const state = await sync.status();
+    if (result?.error) {
+      when.textContent = "Not synced";
+      say(`Couldn't sync: ${result.error}`, true);
+    } else {
+      when.textContent = state.lastSyncedAt ? `Synced ${ago(state.lastSyncedAt)}` : "";
+    }
+  }
+
   async function refreshView() {
     try {
       const current = await auth.session();
-      if (current) return show("in", current.email ?? "");
+      if (current) {
+        show("in", current.email ?? "");
+        syncAndShow();
+        return;
+      }
     } catch (error) {
       say(error.message, true);
     }
@@ -91,6 +122,7 @@
       await ext.storage.local.remove(PENDING);
       say("Signed in.");
       show("in", current.email ?? pending.email);
+      syncAndShow();
     } catch (error) {
       say(error.message, true);
     } finally {
@@ -106,6 +138,7 @@
 
   document.getElementById("sync-out-button").addEventListener("click", async () => {
     await auth.signOut();
+    await sync?.forget();
     say("Signed out. Your profiles stay on this Mac.");
     show("start");
   });

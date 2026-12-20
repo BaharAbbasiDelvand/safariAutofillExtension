@@ -834,8 +834,16 @@ languageList?.addEventListener("input", scheduleSave);
 languageList?.addEventListener("change", scheduleSave);
 window.addEventListener("pagehide", save);
 
+function syncFirst() {
+  const sync = globalThis.raSync?.syncNow();
+  if (!sync) return Promise.resolve(null);
+  return Promise.race([sync, new Promise((resolve) => setTimeout(() => resolve(null), 4000))]);
+}
+
 async function load() {
   const restored = await (globalThis.raBackup?.restoreIfEmpty() ?? false);
+  const synced = await syncFirst();
+  if (synced?.error) showProblem(`Couldn't sync with the cloud: ${synced.error}. Your changes still save on this Mac.`);
   const data = await store.get(["profiles", "activeProfileId", "profile"]);
   profiles = Array.isArray(data.profiles) ? data.profiles.map(normalize) : [];
   const migrating = profiles.length === 0 && data.profile;

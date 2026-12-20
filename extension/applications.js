@@ -343,6 +343,8 @@ async function load() {
     if (!restoreChecked) {
       restoreChecked = true;
       await globalThis.raBackup?.restoreIfEmpty();
+      const sync = globalThis.raSync?.syncNow();
+      if (sync) await Promise.race([sync, new Promise((resolve) => setTimeout(resolve, 4000))]);
     }
     state = await api.storage.local.get(["applications", "profiles"]);
     clearTimeout(slow);

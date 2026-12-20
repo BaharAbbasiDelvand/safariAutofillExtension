@@ -13,7 +13,7 @@ globalThis.raAuth = (() => {
     return /^https:\/\//.test(url) && Boolean(key);
   }
 
-  async function call(path, { method = "POST", body, token } = {}) {
+  async function call(path, { method = "POST", body, token, headers = {} } = {}) {
     const { url, key } = config();
     if (!configured()) throw new Error("Cloud sync isn't set up yet. Add your Supabase details to config.js.");
     let response;
@@ -24,6 +24,7 @@ globalThis.raAuth = (() => {
           apikey: key,
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...headers,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });

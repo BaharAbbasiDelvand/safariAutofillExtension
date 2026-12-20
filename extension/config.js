@@ -1,0 +1,4 @@
+globalThis.raConfig = {
+  supabaseUrl: "",
+  supabaseAnonKey: "",
+};

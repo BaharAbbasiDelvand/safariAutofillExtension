@@ -16,8 +16,31 @@
       Auto-fill job sites with last used
     </label>
     <button type="button" id="edit" class="link">Edit profiles</button>
+    <section id="sync" class="sync" hidden>
+      <div id="sync-out">
+        <button type="button" id="sync-start" class="link">Sign in to save to the cloud</button>
+        <form id="sync-email" class="sync-form" hidden>
+          <input type="email" id="sync-email-input" placeholder="you@example.com" autocomplete="email" required aria-label="Email">
+          <button type="submit" class="small">Send code</button>
+        </form>
+        <form id="sync-code" class="sync-form" hidden>
+          <p class="hint">Enter the code sent to <strong id="sync-code-email"></strong>.</p>
+          <input type="text" id="sync-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required aria-label="Code from your email">
+          <button type="submit" class="small">Sign in</button>
+          <button type="button" id="sync-other" class="link quiet">Use a different email</button>
+        </form>
+      </div>
+      <div id="sync-in" class="sync-in" hidden>
+        <span>Signed in as <strong id="sync-who"></strong></span>
+        <button type="button" id="sync-out-button" class="link quiet">Sign out</button>
+      </div>
+      <p id="sync-message" class="sync-message" role="status"></p>
+    </section>
   </div>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
   <script src="backup.js"></script>
   <script src="popup.js"></script>
+  <script src="popup-sync.js"></script>
 </body>
 </html>

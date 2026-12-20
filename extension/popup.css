@@ -140,3 +140,65 @@ button {
   background: none;
   border: none;
 }
+
+.sync {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sync-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.sync-form .hint,
+.sync-form .quiet { grid-column: 1 / -1; }
+
+.sync-form input {
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.sync-form input:focus { outline: none; border-color: var(--muted); }
+
+.small {
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2f2a33;
+  background: #c8efd4;
+  border: none;
+  border-radius: 8px;
+}
+
+.small:disabled { opacity: 0.6; cursor: default; }
+
+.hint { margin: 0; color: var(--muted); }
+
+.sync-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  color: var(--muted);
+}
+
+.sync-in strong { color: var(--text); font-weight: 600; word-break: break-all; }
+
+.quiet { color: var(--muted); font-size: 12px; }
+
+.sync-message { margin: 0; font-size: 12px; color: var(--muted); }
+.sync-message:empty { display: none; }
+.sync-message.problem { color: #c0392b; }
+
+[hidden] { display: none !important; }

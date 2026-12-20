@@ -19,6 +19,9 @@
     "activeTab",
     "nativeMessaging"
   ],
+  "host_permissions": [
+    "https://*.supabase.co/*"
+  ],
   "background": {
     "scripts": [
       "backup.js",

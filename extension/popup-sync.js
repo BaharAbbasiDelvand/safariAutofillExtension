@@ -1,41 +1,65 @@
 (() => {
   const ext = globalThis.browser ?? globalThis.chrome;
   const auth = globalThis.raAuth;
-
-  const section = document.getElementById("sync");
-  const signedOut = document.getElementById("sync-out");
-  const signedIn = document.getElementById("sync-in");
-  const start = document.getElementById("sync-start");
-  const form = document.getElementById("sync-form");
-  const emailInput = document.getElementById("sync-email-input");
-  const passwordInput = document.getElementById("sync-password-input");
-  const create = document.getElementById("sync-create");
-  const who = document.getElementById("sync-who");
-  const when = document.getElementById("sync-when");
   const sync = globalThis.raSync;
-  const message = document.getElementById("sync-message");
+  const GUEST = "guest";
 
-  if (!auth?.configured()) return;
-  section.hidden = false;
+  const welcome = document.getElementById("welcome");
+  const main = document.getElementById("main");
+  const tabIn = document.getElementById("tab-in");
+  const tabUp = document.getElementById("tab-up");
+  const form = document.getElementById("auth-form");
+  const emailInput = document.getElementById("auth-email");
+  const passwordInput = document.getElementById("auth-password");
+  const submit = document.getElementById("auth-submit");
+  const message = document.getElementById("auth-message");
+  const guest = document.getElementById("guest");
+  const account = document.getElementById("account");
+  const who = document.getElementById("account-who");
+  const when = document.getElementById("account-when");
+  const action = document.getElementById("account-action");
+
+  let creating = false;
+  let signedIn = false;
 
   function say(text, problem = false) {
     message.textContent = text;
     message.classList.toggle("problem", problem);
   }
 
-  function busy(form, isBusy) {
-    for (const control of form.querySelectorAll("input, button")) control.disabled = isBusy;
+  function mode(create) {
+    creating = create;
+    tabIn.classList.toggle("on", !create);
+    tabUp.classList.toggle("on", create);
+    tabIn.setAttribute("aria-selected", String(!create));
+    tabUp.setAttribute("aria-selected", String(create));
+    submit.textContent = create ? "Create account" : "Sign in";
+    passwordInput.autocomplete = create ? "new-password" : "current-password";
+    say("");
   }
 
-  function show(view, email = "") {
-    signedOut.hidden = view === "in";
-    signedIn.hidden = view !== "in";
-    start.hidden = view !== "start";
-    form.hidden = view !== "form";
-    if (view === "in") who.textContent = email;
-    if (view === "form") {
-      passwordInput.value = "";
-      emailInput.focus();
+  function showWelcome() {
+    main.hidden = true;
+    welcome.hidden = false;
+    passwordInput.value = "";
+    (emailInput.value ? passwordInput : emailInput).focus();
+  }
+
+  function showMain(email) {
+    welcome.hidden = true;
+    main.hidden = false;
+    account.hidden = false;
+    signedIn = Boolean(email);
+    who.replaceChildren();
+    if (signedIn) {
+      const strong = document.createElement("strong");
+      strong.textContent = email;
+      who.append("Signed in as ", strong);
+      action.textContent = "Sign out";
+    } else {
+      who.textContent = "Using as guest";
+      when.textContent = "Saved on this Mac only";
+      action.textContent = "Sign in";
     }
   }
 
@@ -56,65 +80,69 @@
       return;
     }
     const state = await sync.status();
-    if (result?.error) {
-      when.textContent = "Not synced";
-      say(`Couldn't sync: ${result.error}`, true);
-    } else {
-      when.textContent = state.lastSyncedAt ? `Synced ${ago(state.lastSyncedAt)}` : "";
-    }
+    when.textContent = result?.error
+      ? `Not synced: ${result.error}`
+      : state.lastSyncedAt ? `Synced ${ago(state.lastSyncedAt)}` : "";
   }
 
-  async function refreshView() {
+  async function start() {
+    if (!auth?.configured()) {
+      main.hidden = false;
+      return;
+    }
+    let current = null;
     try {
-      const current = await auth.session();
-      if (current) {
-        show("in", current.email ?? "");
-        syncAndShow();
-        return;
-      }
+      current = await auth.session();
     } catch (error) {
       say(error.message, true);
     }
-    show("start");
+    if (current) {
+      showMain(current.email ?? "");
+      syncAndShow();
+      return;
+    }
+    const { [GUEST]: isGuest } = await ext.storage.local.get(GUEST);
+    if (isGuest) showMain("");
+    else showWelcome();
   }
 
-  start.addEventListener("click", () => {
-    say("");
-    show("form");
-  });
+  tabIn.addEventListener("click", () => mode(false));
+  tabUp.addEventListener("click", () => mode(true));
 
-  async function enter(action, label) {
-    if (!form.reportValidity()) return;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
     const email = emailInput.value.trim();
-    busy(form, true);
-    say(label);
+    const controls = [...form.querySelectorAll("input, button"), guest, tabIn, tabUp];
+    for (const control of controls) control.disabled = true;
+    say(creating ? "Creating your account…" : "Signing in…");
     try {
-      await ext.storage.local.remove("authPending");
-      const current = await action(email, passwordInput.value);
+      const current = await (creating ? auth.signUp : auth.signIn)(email, passwordInput.value);
       passwordInput.value = "";
-      say("Signed in.");
-      show("in", current.email ?? email);
+      say("");
+      await ext.storage.local.remove([GUEST, "authPending"]);
+      showMain(current.email ?? email);
       syncAndShow();
     } catch (error) {
       say(error.message, true);
     } finally {
-      busy(form, false);
+      for (const control of controls) control.disabled = false;
     }
-  }
-
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    enter(auth.signIn, "Signing in…");
   });
 
-  create.addEventListener("click", () => enter(auth.signUp, "Creating your account…"));
-
-  document.getElementById("sync-out-button").addEventListener("click", async () => {
-    await auth.signOut();
-    await sync?.forget();
-    say("Signed out. Your profiles stay on this Mac.");
-    show("start");
+  guest.addEventListener("click", async () => {
+    await ext.storage.local.set({ [GUEST]: true });
+    showMain("");
   });
 
-  refreshView();
+  action.addEventListener("click", async () => {
+    if (signedIn) {
+      await auth.signOut();
+      await sync?.forget();
+      await ext.storage.local.remove(GUEST);
+    }
+    mode(false);
+    showWelcome();
+  });
+
+  start();
 })();

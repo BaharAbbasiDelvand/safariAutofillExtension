@@ -51,7 +51,7 @@ globalThis.raAuth = (() => {
 
   function friendly(error) {
     const message = String(error?.message ?? error);
-    if (/invalid login credentials/i.test(message)) return "Wrong email or password. New here? Click Create account.";
+    if (/invalid login credentials/i.test(message)) return "Wrong email or password. New here? Pick Create account above.";
     if (/already registered|already exists/i.test(message)) return "That email already has an account. Sign in instead.";
     if (/email not confirmed/i.test(message)) return CONFIRM_OFF;
     if (/password/i.test(message) && /least|short|weak/i.test(message)) return "Use a password with at least 6 characters.";

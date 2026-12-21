@@ -18,6 +18,7 @@
   const who = document.getElementById("account-who");
   const when = document.getElementById("account-when");
   const action = document.getElementById("account-action");
+  const avatar = document.getElementById("account-avatar");
 
   let creating = false;
   let signedIn = false;
@@ -50,14 +51,18 @@
     main.hidden = false;
     account.hidden = false;
     signedIn = Boolean(email);
-    who.replaceChildren();
+    avatar.classList.toggle("guest", !signedIn);
+    when.className = "when";
     if (signedIn) {
-      const strong = document.createElement("strong");
-      strong.textContent = email;
-      who.append("Signed in as ", strong);
+      avatar.textContent = email.charAt(0).toUpperCase();
+      who.textContent = email;
+      who.title = email;
+      when.textContent = "";
       action.textContent = "Sign out";
     } else {
-      who.textContent = "Using as guest";
+      avatar.textContent = "G";
+      who.textContent = "Guest";
+      who.title = "";
       when.textContent = "Saved on this Mac only";
       action.textContent = "Sign in";
     }
@@ -75,14 +80,13 @@
     if (!sync) return;
     when.textContent = "Syncing…";
     const result = await sync.syncNow();
-    if (result?.applied) {
-      location.reload();
-      return;
-    }
     const state = await sync.status();
+    when.classList.toggle("bad", Boolean(result?.error));
+    when.classList.toggle("ok", !result?.error && Boolean(state.lastSyncedAt));
     when.textContent = result?.error
       ? `Not synced: ${result.error}`
       : state.lastSyncedAt ? `Synced ${ago(state.lastSyncedAt)}` : "";
+    when.title = when.textContent;
   }
 
   async function start() {

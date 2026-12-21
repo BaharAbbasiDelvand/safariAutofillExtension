@@ -29,23 +29,28 @@
     <p class="guest-note">As a guest, profiles stay on this Mac only.</p>
   </section>
   <main id="main" class="main" hidden>
-    <h1>Fill this application as…</h1>
+    <header class="top">
+      <img src="icons/icon-32.png" alt="" width="22" height="22" class="top-icon">
+      <span class="top-name">Resume Autofill</span>
+    </header>
+    <h1>Fill this application as</h1>
     <div id="profiles"></div>
-    <button type="button" id="applications" class="mini">Applications <span id="app-count" class="count"></span></button>
     <p id="result" role="status"></p>
-    <div class="footer">
-      <label class="toggle">
-        <input type="checkbox" id="auto">
-        Auto-fill job sites with last used
-      </label>
-      <button type="button" id="edit" class="link">Edit profiles</button>
-      <div id="account" class="account" hidden>
-        <span class="account-text">
-          <span id="account-who"></span>
-          <span id="account-when" class="when"></span>
-        </span>
-        <button type="button" id="account-action" class="link quiet"></button>
-      </div>
+    <div class="actions">
+      <button type="button" id="applications" class="chip">Applications <span id="app-count" class="count"></span></button>
+      <button type="button" id="edit" class="chip">Edit profiles</button>
+    </div>
+    <label class="switch-row">
+      <span>Auto-fill job sites<small>Uses your last profile</small></span>
+      <input type="checkbox" id="auto" class="switch">
+    </label>
+    <div id="account" class="account" hidden>
+      <span id="account-avatar" class="avatar" aria-hidden="true"></span>
+      <span class="account-text">
+        <span id="account-who" class="who"></span>
+        <span id="account-when" class="when"></span>
+      </span>
+      <button type="button" id="account-action" class="account-action"></button>
     </div>
   </main>
   <script src="config.js"></script>

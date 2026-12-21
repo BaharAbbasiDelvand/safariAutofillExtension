@@ -89,15 +89,27 @@ document.getElementById("edit").addEventListener("click", () => {
   window.close();
 });
 
-Promise.resolve(globalThis.raBackup?.restoreIfEmpty())
-  .then(() => api.storage.local.get(["profiles", "activeProfileId", "profile", "settings", "applications"]))
-  .then((data) => {
-    const appCount = Array.isArray(data.applications) ? data.applications.length : 0;
-    document.getElementById("app-count").textContent = appCount ? String(appCount) : "";
-    profiles = Array.isArray(data.profiles) ? data.profiles : data.profile ? [{ ...data.profile, id: "legacy", name: "Default" }] : [];
-    activeProfileId = profiles.some((profile) => profile.id === data.activeProfileId)
-      ? data.activeProfileId
-      : profiles[0]?.id ?? null;
-    autoToggle.checked = data.settings?.autoFill !== false;
-    render();
-  });
+async function load() {
+  const data = await api.storage.local.get(["profiles", "activeProfileId", "profile", "settings", "applications"]);
+  const appCount = Array.isArray(data.applications) ? data.applications.length : 0;
+  document.getElementById("app-count").textContent = appCount ? String(appCount) : "";
+  profiles = Array.isArray(data.profiles) ? data.profiles : data.profile ? [{ ...data.profile, id: "legacy", name: "Default" }] : [];
+  activeProfileId = profiles.some((profile) => profile.id === data.activeProfileId)
+    ? data.activeProfileId
+    : profiles[0]?.id ?? null;
+  autoToggle.checked = data.settings?.autoFill !== false;
+  render();
+}
+
+api.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (["profiles", "activeProfileId", "settings", "applications"].some((key) => key in changes)) load();
+});
+
+load();
+Promise.race([
+  Promise.resolve(globalThis.raBackup?.restoreIfEmpty()).catch(() => false),
+  new Promise((resolve) => setTimeout(() => resolve(false), 2500)),
+]).then((restored) => {
+  if (restored) load();
+});

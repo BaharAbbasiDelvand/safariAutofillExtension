@@ -19,15 +19,11 @@
     <section id="sync" class="sync" hidden>
       <div id="sync-out">
         <button type="button" id="sync-start" class="link">Sign in to save to the cloud</button>
-        <form id="sync-email" class="sync-form" hidden>
-          <input type="email" id="sync-email-input" placeholder="you@example.com" autocomplete="email" required aria-label="Email">
-          <button type="submit" class="small">Send code</button>
-        </form>
-        <form id="sync-code" class="sync-form" hidden>
-          <p class="hint">Enter the code sent to <strong id="sync-code-email"></strong>.</p>
-          <input type="text" id="sync-code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456" required aria-label="Code from your email">
+        <form id="sync-form" class="sync-form" hidden>
+          <input type="email" id="sync-email-input" class="wide" placeholder="you@example.com" autocomplete="username" required aria-label="Email">
+          <input type="password" id="sync-password-input" placeholder="Password" autocomplete="current-password" minlength="6" required aria-label="Password">
           <button type="submit" class="small">Sign in</button>
-          <button type="button" id="sync-other" class="link quiet">Use a different email</button>
+          <button type="button" id="sync-create" class="link quiet">New here? Create account</button>
         </form>
       </div>
       <div id="sync-in" class="sync-in" hidden>

@@ -1,18 +1,15 @@
 (() => {
   const ext = globalThis.browser ?? globalThis.chrome;
   const auth = globalThis.raAuth;
-  const PENDING = "authPending";
-  const CODE_LIFETIME = 60 * 60 * 1000;
 
   const section = document.getElementById("sync");
   const signedOut = document.getElementById("sync-out");
   const signedIn = document.getElementById("sync-in");
   const start = document.getElementById("sync-start");
-  const emailForm = document.getElementById("sync-email");
+  const form = document.getElementById("sync-form");
   const emailInput = document.getElementById("sync-email-input");
-  const codeForm = document.getElementById("sync-code");
-  const codeInput = document.getElementById("sync-code-input");
-  const codeEmail = document.getElementById("sync-code-email");
+  const passwordInput = document.getElementById("sync-password-input");
+  const create = document.getElementById("sync-create");
   const who = document.getElementById("sync-who");
   const when = document.getElementById("sync-when");
   const sync = globalThis.raSync;
@@ -34,15 +31,12 @@
     signedOut.hidden = view === "in";
     signedIn.hidden = view !== "in";
     start.hidden = view !== "start";
-    emailForm.hidden = view !== "email";
-    codeForm.hidden = view !== "code";
+    form.hidden = view !== "form";
     if (view === "in") who.textContent = email;
-    if (view === "code") {
-      codeEmail.textContent = email;
-      codeInput.value = "";
-      codeInput.focus();
+    if (view === "form") {
+      passwordInput.value = "";
+      emailInput.focus();
     }
-    if (view === "email") emailInput.focus();
   }
 
   function ago(time) {
@@ -81,60 +75,39 @@
     } catch (error) {
       say(error.message, true);
     }
-    const { [PENDING]: pending } = await ext.storage.local.get(PENDING);
-    if (pending?.email && Date.now() - pending.sentAt < CODE_LIFETIME) return show("code", pending.email);
     show("start");
   }
 
   start.addEventListener("click", () => {
     say("");
-    show("email");
+    show("form");
   });
 
-  emailForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  async function enter(action, label) {
+    if (!form.reportValidity()) return;
     const email = emailInput.value.trim();
-    if (!email) return;
-    busy(emailForm, true);
-    say("Sending…");
+    busy(form, true);
+    say(label);
     try {
-      await auth.sendCode(email);
-      await ext.storage.local.set({ [PENDING]: { email, sentAt: Date.now() } });
-      say("Check your email for the code. It's fine to close this and come back.");
-      show("code", email);
-    } catch (error) {
-      say(error.message, true);
-    } finally {
-      busy(emailForm, false);
-    }
-  });
-
-  codeForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const code = codeInput.value.replace(/\s+/g, "");
-    if (!code) return;
-    const { [PENDING]: pending } = await ext.storage.local.get(PENDING);
-    if (!pending?.email) return show("start");
-    busy(codeForm, true);
-    say("Checking…");
-    try {
-      const current = await auth.verifyCode(pending.email, code);
-      await ext.storage.local.remove(PENDING);
+      await ext.storage.local.remove("authPending");
+      const current = await action(email, passwordInput.value);
+      passwordInput.value = "";
       say("Signed in.");
-      show("in", current.email ?? pending.email);
+      show("in", current.email ?? email);
       syncAndShow();
     } catch (error) {
       say(error.message, true);
     } finally {
-      busy(codeForm, false);
+      busy(form, false);
     }
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    enter(auth.signIn, "Signing in…");
   });
 
-  document.getElementById("sync-other").addEventListener("click", async () => {
-    await ext.storage.local.remove(PENDING);
-    say("");
-    show("email");
-  });
+  create.addEventListener("click", () => enter(auth.signUp, "Creating your account…"));
 
   document.getElementById("sync-out-button").addEventListener("click", async () => {
     await auth.signOut();

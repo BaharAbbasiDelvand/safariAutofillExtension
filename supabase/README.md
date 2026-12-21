@@ -1,6 +1,6 @@
 # Cloud sync setup (Supabase)
 
-Resume Autofill works without this. Setting it up lets you sign in with your email and keeps your profiles and applications in a database, so they survive Safari resetting the extension.
+Resume Autofill works without this. Setting it up lets you sign in with an email and password and keeps your profiles and applications in a database, so they survive Safari resetting the extension.
 
 ## 1. Create the project
 
@@ -15,20 +15,14 @@ Resume Autofill works without this. Setting it up lets you sign in with your ema
 
 The table holds one row per person. Row level security means a signed-in person can only read and change their own row, and signed-out requests can't touch it at all.
 
-## 3. Send sign-in codes instead of links
+## 3. Turn on email and password sign-in
 
-The extension signs you in with a 6-digit code from your email, so the emails must show the code.
+The extension signs you in with an email and password, so no emails need to be sent and you don't need your own email server (SMTP).
 
-1. Open **Authentication** → **Emails** (or **Email Templates**).
-2. In the **Magic link** template, replace the body with:
-
-   ```html
-   <h2>Your Resume Autofill code</h2>
-   <p>Enter this code in the extension: <strong>{{ .Token }}</strong></p>
-   ```
-
-3. Do the same for the **Confirm signup** template, so your very first sign-in also gets a code.
-4. Under **Authentication** → **Sign In / Providers**, make sure **Email** is enabled.
+1. Open **Authentication** → **Sign In / Providers** → **Email**.
+2. Make sure **Enable Email provider** is on.
+3. Turn **Confirm email** off and click **Save**. With it on, Supabase tries to email a confirmation link, which needs SMTP.
+4. In the extension popup, click **Sign in to save to the cloud**, enter your email and a password of at least 6 characters, and click **New here? Create account**. Next time just click **Sign in**.
 
 ## 4. Connect the extension
 
@@ -37,5 +31,3 @@ The extension signs you in with a 6-digit code from your email, so the emails mu
 3. Paste them into [`extension/config.js`](../extension/config.js).
 
 The publishable key is meant to ship inside apps; the row level security rules are what protect your data. **Never** paste the **secret** or **service_role** key into the extension or the repo: it bypasses those rules.
-
-The free plan's built-in email sender only sends a few emails per hour, which is plenty for signing in on your own Mac.

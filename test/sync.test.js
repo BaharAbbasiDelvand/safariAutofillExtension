@@ -13,7 +13,7 @@ function server() {
     const { pathname, search } = new URL(url);
     const json = (status, data) => ({ ok: status < 300, status, text: async () => (data === null ? "" : JSON.stringify(data)) });
     const body = options.body ? JSON.parse(options.body) : null;
-    if (pathname === "/auth/v1/verify") {
+    if (pathname === "/auth/v1/token" && url.includes("grant_type=password")) {
       return json(200, { access_token: "token", refresh_token: "refresh", expires_in: 3600, user: { id: "user-1", email: "jane@example.com" } });
     }
     if (pathname === "/rest/v1/user_data" && (options.method ?? "GET") === "GET") return json(200, db.row ? [db.row] : []);
@@ -54,7 +54,7 @@ function device(db, initial = {}) {
   for (const source of SOURCES) vm.runInContext(source, context);
   return {
     data,
-    signIn: () => context.raAuth.verifyCode("jane@example.com", "123456"),
+    signIn: () => context.raAuth.signIn("jane@example.com", "test-password"),
     sync: () => context.raSync.syncNow(),
   };
 }

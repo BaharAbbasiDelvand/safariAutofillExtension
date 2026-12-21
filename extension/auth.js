@@ -47,10 +47,15 @@ globalThis.raAuth = (() => {
     return data;
   }
 
+  const CONFIRM_OFF = "Supabase is asking to confirm the email. Turn off Confirm email in Supabase (see the setup guide), then sign in.";
+
   function friendly(error) {
     const message = String(error?.message ?? error);
-    if (/expired|invalid/i.test(message) && /token|otp|code/i.test(message)) return "That code is wrong or expired. Ask for a new one.";
-    if (/rate limit|too many|security purposes/i.test(message)) return "Too many codes asked for. Wait a minute, then try again.";
+    if (/invalid login credentials/i.test(message)) return "Wrong email or password. New here? Click Create account.";
+    if (/already registered|already exists/i.test(message)) return "That email already has an account. Sign in instead.";
+    if (/email not confirmed/i.test(message)) return CONFIRM_OFF;
+    if (/password/i.test(message) && /least|short|weak/i.test(message)) return "Use a password with at least 6 characters.";
+    if (/rate limit|too many|security purposes/i.test(message)) return "Too many tries. Wait a minute, then try again.";
     return message;
   }
 
@@ -66,21 +71,29 @@ globalThis.raAuth = (() => {
     return session;
   }
 
-  async function sendCode(email) {
+  async function signIn(email, password) {
     try {
-      await call("/auth/v1/otp", { body: { email, create_user: true } });
+      const data = await call("/auth/v1/token?grant_type=password", { body: { email, password } });
+      return await save(data);
     } catch (error) {
       throw new Error(friendly(error));
     }
   }
 
-  async function verifyCode(email, code) {
+  async function signUp(email, password) {
+    let data;
     try {
-      const data = await call("/auth/v1/verify", { body: { type: "email", email, token: code } });
-      return await save(data);
+      data = await call("/auth/v1/signup", { body: { email, password } });
     } catch (error) {
       throw new Error(friendly(error));
     }
+    if (!data?.access_token) {
+      if (Array.isArray(data?.identities ?? data?.user?.identities) && !(data.identities ?? data.user.identities).length) {
+        throw new Error("That email already has an account. Sign in instead.");
+      }
+      throw new Error(CONFIRM_OFF);
+    }
+    return save(data);
   }
 
   async function stored() {
@@ -124,5 +137,5 @@ globalThis.raAuth = (() => {
     return call(path, { ...options, token: current.accessToken });
   }
 
-  return { configured, sendCode, verifyCode, session, signOut, request };
+  return { configured, signIn, signUp, session, signOut, request };
 })();

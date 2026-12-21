@@ -155,8 +155,9 @@ button {
   align-items: center;
 }
 
-.sync-form .hint,
-.sync-form .quiet { grid-column: 1 / -1; }
+.sync-form .wide,
+.sync-form .quiet { grid-column: 1 / -1; justify-self: stretch; }
+.sync-form .quiet { justify-self: start; }
 
 .sync-form input {
   min-width: 0;

@@ -113,7 +113,7 @@ const languageList = document.getElementById("language-list");
 const resumeInput = document.getElementById("resume-input");
 const resumeName = document.getElementById("resume-name");
 const resumeRemove = document.getElementById("resume-remove");
-const profileSelect = document.getElementById("profile-select");
+const profileTabs = document.getElementById("profile-tabs");
 const nameInput = document.getElementById("profile-name");
 const swatches = document.getElementById("swatches");
 
@@ -529,6 +529,7 @@ function nextColor() {
 function setColor(color) {
   current().color = color;
   renderSwatches();
+  renderProfileSelect();
   scheduleSave();
 }
 
@@ -555,12 +556,22 @@ function renderSwatches() {
   swatches.replaceChildren(...buttons, custom);
 }
 
+function inkFor(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex ?? "")) return "#2f2a33";
+  const [r, g, b] = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? "#2f2a33" : "#ffffff";
+}
+
 function renderProfileSelect() {
-  profileSelect.replaceChildren(
+  profileTabs.replaceChildren(
     ...profiles.map((item) => {
-      const option = el("option", { value: item.id, text: item.name });
-      option.selected = item.id === editingId;
-      return option;
+      const tab = el("button", { type: "button", class: "profile-tab", text: item.name });
+      tab.dataset.id = item.id;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(item.id === editingId));
+      tab.style.setProperty("--c", item.color ?? "#f9c6d3");
+      tab.style.setProperty("--fg", inkFor(item.color));
+      return tab;
     }),
   );
   document.getElementById("profile-delete").disabled = profiles.length < 2;
@@ -757,8 +768,9 @@ document.getElementById("language-add")?.addEventListener("click", () => {
 
 document.getElementById("resume-parse")?.addEventListener("click", parseCurrentResume);
 
-profileSelect.addEventListener("change", async () => {
-  const nextId = profileSelect.value;
+profileTabs.addEventListener("click", async (event) => {
+  const nextId = event.target.closest(".profile-tab")?.dataset.id;
+  if (!nextId || nextId === editingId) return;
   await save();
   editingId = nextId;
   render();
@@ -790,7 +802,7 @@ document.getElementById("profile-delete").addEventListener("click", async () => 
 });
 
 nameInput.addEventListener("input", () => {
-  const option = profileSelect.querySelector(`option[value="${CSS.escape(editingId)}"]`);
+  const option = profileTabs.querySelector(`[data-id="${CSS.escape(editingId)}"]`);
   if (option) option.textContent = nameInput.value.trim() || "Untitled";
   scheduleSave();
 });
@@ -841,7 +853,10 @@ function syncFirst() {
 }
 
 async function load() {
-  const restored = await (globalThis.raBackup?.restoreIfEmpty() ?? false);
+  const restored = await Promise.race([
+    Promise.resolve(globalThis.raBackup?.restoreIfEmpty() ?? false).catch(() => false),
+    new Promise((resolve) => setTimeout(() => resolve(false), 5000)),
+  ]);
   const synced = await syncFirst();
   if (synced?.error) showProblem(`Couldn't sync with the cloud: ${synced.error}. Your changes still save on this Mac.`);
   const data = await store.get(["profiles", "activeProfileId", "profile"]);

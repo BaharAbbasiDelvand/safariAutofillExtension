@@ -17,10 +17,17 @@ globalThis.raBackup = (() => {
     );
   }
 
+  function patience(promise, ms = 4000) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("The Resume Autofill app didn't answer")), ms)),
+    ]);
+  }
+
   async function native(message) {
-    if (ext?.runtime?.sendNativeMessage) return ext.runtime.sendNativeMessage(APP_ID, message);
+    if (ext?.runtime?.sendNativeMessage) return patience(ext.runtime.sendNativeMessage(APP_ID, message));
     if (!ext?.runtime?.sendMessage) return null;
-    const relayed = await ext.runtime.sendMessage({ type: "ra-native", message });
+    const relayed = await patience(ext.runtime.sendMessage({ type: "ra-native", message }));
     if (relayed?.relayError) throw new Error(relayed.relayError);
     return relayed ?? null;
   }

@@ -160,6 +160,25 @@ const tests = {
     }
   },
 
+  async "following up on one Mac isn't forgotten by the other"() {
+    const db = server();
+    const a = device(db, { profiles: [profile("tech", "Jane")], applications: [application("a", "2026-12-01", "applied")] });
+    await a.signIn();
+    await a.sync();
+    const b = device(db, {});
+    await b.signIn();
+    await b.sync();
+    a.data.applications[0].followedUpAt = "2026-12-16T10:00:00.000Z";
+    Object.assign(b.data.applications[0], { lastFilledAt: "2026-12-17T10:00:00.000Z", snoozedUntil: "2026-12-24T10:00:00.000Z" });
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    for (const item of [a.data.applications[0], b.data.applications[0]]) {
+      assert.equal(item.followedUpAt, "2026-12-16T10:00:00.000Z");
+      assert.equal(item.snoozedUntil, "2026-12-24T10:00:00.000Z");
+    }
+  },
+
   async "moving an application back to Filled sticks"() {
     const db = server();
     const a = device(db, { profiles: [profile("tech", "Jane")], applications: [application("a", "2026-12-01", "applied")] });

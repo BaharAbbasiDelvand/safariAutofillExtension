@@ -71,6 +71,10 @@ globalThis.raSync = (() => {
       const edited = parse(b.editedAt) > parse(a.editedAt) ? b : a;
       for (const field of ["company", "role", "notes", "editedAt"]) merged[field] = edited[field];
     }
+    for (const field of ["followedUpAt", "snoozedUntil"]) {
+      const latest = parse(b[field]) > parse(a[field]) ? b[field] : a[field];
+      if (latest) merged[field] = latest;
+    }
     return merged;
   }
 

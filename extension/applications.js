@@ -4,6 +4,9 @@ const groupsEl = document.getElementById("groups");
 const filtersEl = document.getElementById("filters");
 const empty = document.getElementById("empty");
 const statsEl = document.getElementById("stats");
+const nudgesEl = document.getElementById("nudges");
+const followUps = globalThis.raFollowUps;
+const NUDGES_SHOWN = 4;
 
 const FALLBACK_COLOR = "#e8e1ea";
 
@@ -19,6 +22,7 @@ let state = { applications: [], profiles: [] };
 let restoreChecked = false;
 let filter = "all";
 let renderPending = false;
+let showAllNudges = false;
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -36,15 +40,8 @@ function formatDate(iso) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function daysSince(iso) {
-  const date = new Date(iso ?? "");
-  if (Number.isNaN(date.getTime())) return null;
-  const midnight = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-  return Math.max(0, Math.round((midnight(new Date()) - midnight(date)) / 86400000));
-}
-
 function ago(iso) {
-  const days = daysSince(iso);
+  const days = followUps.daysSince(iso);
   if (days === null) return "";
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
@@ -56,7 +53,7 @@ function ago(iso) {
 function statusDate(item) {
   const status = statusOf(item).value;
   if (status === "filled") return null;
-  if (status === "applied") return item.appliedAt ?? item.lastFilledAt ?? null;
+  if (status === "applied") return followUps.appliedDate(item);
   return item.statusAt ?? null;
 }
 
@@ -174,6 +171,10 @@ function statusCell(item) {
   const cell = el("td", { class: "status-cell" }, [statusSelect(item)]);
   const date = statusDate(item);
   if (date) cell.append(el("span", { class: "since", text: ago(date), title: formatDate(date) }));
+  const contact = followUps.lastContact(item);
+  if (item.status === "applied" && contact !== date) {
+    cell.append(el("span", { class: "since", text: `Followed up ${ago(contact)}`, title: formatDate(contact) }));
+  }
   return cell;
 }
 
@@ -299,6 +300,61 @@ function renderStats(items) {
   statsEl.replaceChildren(tiles, siteTable);
 }
 
+function nudgeCard(item) {
+  const name = item.company || "this application";
+  const act = (changes) => {
+    Object.assign(item, changes);
+    updateApplication(item.id, changes);
+    render();
+  };
+  const done = el("button", { type: "button", class: "nudge-done", "aria-label": `Followed up with ${name}`, text: "Followed up" });
+  done.addEventListener("click", () => act(followUps.followedUp()));
+  const later = el("button", {
+    type: "button",
+    class: "nudge-later",
+    title: "Hide this for a week",
+    "aria-label": `Remind me later about ${name}`,
+    text: "Remind me later",
+  });
+  later.addEventListener("click", () => act(followUps.snoozed()));
+
+  const contact = followUps.lastContact(item);
+  const chased = contact !== followUps.appliedDate(item);
+  const href = safeUrl(item.url);
+  const title = item.company || "Unknown company";
+  return el("li", { class: "nudge" }, [
+    el("div", { class: "nudge-text" }, [
+      href
+        ? el("a", { class: "nudge-company", href, target: "_blank", rel: "noopener", text: title })
+        : el("span", { class: "nudge-company", text: title }),
+      ...(item.role ? [el("span", { class: "nudge-role", text: item.role })] : []),
+      el("span", { class: "nudge-when", text: `${chased ? "Followed up" : "Applied"} ${ago(contact)}, no reply`, title: formatDate(contact) }),
+    ]),
+    el("div", { class: "nudge-actions" }, [done, later]),
+  ]);
+}
+
+function renderNudges(items) {
+  const due = followUps.due(items);
+  nudgesEl.hidden = due.length === 0;
+  if (nudgesEl.hidden) return nudgesEl.replaceChildren();
+
+  const shown = showAllNudges ? due : due.slice(0, NUDGES_SHOWN);
+  nudgesEl.replaceChildren(
+    el("h2", {}, ["Time to follow up", el("span", { class: "nudge-count", text: String(due.length) })]),
+    el("p", { class: "nudge-hint", text: "Heard back? Change the status below and it leaves this list." }),
+    el("ul", {}, shown.map(nudgeCard)),
+  );
+  if (due.length > NUDGES_SHOWN) {
+    const more = el("button", { type: "button", class: "nudge-more", text: showAllNudges ? "Show fewer" : `Show all ${due.length}` });
+    more.addEventListener("click", () => {
+      showAllNudges = !showAllNudges;
+      render();
+    });
+    nudgesEl.append(more);
+  }
+}
+
 function summaryText(items) {
   const counts = STATUSES.map((status) => [status, items.filter((item) => statusOf(item) === status).length])
     .filter(([status, count]) => count > 0 && status.value !== "filled")
@@ -360,7 +416,9 @@ function render() {
     ...groups.map((group) => chip(group.key, group.name, group.items.length, group.color)),
   );
   const shown = groups.filter((group) => filter === "all" || group.key === filter);
-  renderStats(shown.flatMap((group) => group.items));
+  const items = shown.flatMap((group) => group.items);
+  renderNudges(items);
+  renderStats(items);
   groupsEl.replaceChildren(...shown.map(groupSection));
 }
 
@@ -413,7 +471,7 @@ function csvCell(value) {
 
 function exportCsv() {
   const groups = buildGroups().filter((group) => filter === "all" || group.key === filter);
-  const header = ["Company", "Role", "Profile", "Status", "Notes", "Site", "Fields filled", "Fields left for you", "Answers kept", "Answers edited", "First filled", "Last filled", "Applied", "Status changed", "Link"];
+  const header = ["Company", "Role", "Profile", "Status", "Notes", "Site", "Fields filled", "Fields left for you", "Answers kept", "Answers edited", "First filled", "Last filled", "Applied", "Status changed", "Followed up", "Link"];
   const lines = [header.map(csvCell).join(",")];
   for (const group of groups) {
     for (const item of group.items) {
@@ -433,6 +491,7 @@ function exportCsv() {
           formatDate(item.lastFilledAt),
           formatDate(item.appliedAt ?? ""),
           formatDate(item.statusAt ?? ""),
+          formatDate(item.followedUpAt ?? ""),
           item.url,
         ]
           .map(csvCell)

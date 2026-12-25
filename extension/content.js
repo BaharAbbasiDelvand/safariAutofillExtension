@@ -1365,7 +1365,10 @@ async function logApplication(profile, { applied = false, fill = null, review = 
     if (review) existing.fill = { ...existing.fill, ...review };
     if (applied) {
       existing.appliedAt = now;
-      if (existing.status === "filled") existing.status = "applied";
+      if (existing.status === "filled") {
+        existing.status = "applied";
+        existing.statusAt = now;
+      }
     }
   } else {
     list.unshift({
@@ -1379,6 +1382,7 @@ async function logApplication(profile, { applied = false, fill = null, review = 
       firstFilledAt: now,
       lastFilledAt: now,
       appliedAt: applied ? now : null,
+      statusAt: applied ? now : null,
       site: siteName(),
       fill: review ? { ...fill, ...review } : fill,
     });

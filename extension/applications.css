@@ -170,6 +170,13 @@ td a:hover { text-decoration: underline; }
 }
 
 
+.since {
+  display: block;
+  margin: 4px 0 0 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .title-row {
   display: flex;
   justify-content: space-between;

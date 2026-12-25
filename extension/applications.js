@@ -36,6 +36,37 @@ function formatDate(iso) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+function daysSince(iso) {
+  const date = new Date(iso ?? "");
+  if (Number.isNaN(date.getTime())) return null;
+  const midnight = (value) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  return Math.max(0, Math.round((midnight(new Date()) - midnight(date)) / 86400000));
+}
+
+function ago(iso) {
+  const days = daysSince(iso);
+  if (days === null) return "";
+  if (days === 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return `${days} days ago`;
+  if (days < 61) return `${Math.floor(days / 7)} weeks ago`;
+  return `${Math.floor(days / 30.4)} months ago`;
+}
+
+function statusDate(item) {
+  const status = statusOf(item).value;
+  if (status === "filled") return null;
+  if (status === "applied") return item.appliedAt ?? item.lastFilledAt ?? null;
+  return item.statusAt ?? null;
+}
+
+function statusChanges(item, status) {
+  const changes = { status, statusAt: new Date().toISOString() };
+  if (status === "filled") changes.appliedAt = null;
+  else if (status === "applied" && !item.appliedAt) changes.appliedAt = item.lastFilledAt ?? changes.statusAt;
+  return changes;
+}
+
 function safeUrl(url) {
   try {
     const parsed = new URL(url);
@@ -100,9 +131,9 @@ function statusSelect(item) {
   select.style.setProperty("--s", current.color);
   select.addEventListener("change", () => {
     const next = STATUSES.find((status) => status.value === select.value) ?? STATUSES[0];
-    select.style.setProperty("--s", next.color);
-    item.status = next.value;
-    updateApplication(item.id, { status: next.value });
+    const changes = statusChanges(item, next.value);
+    Object.assign(item, changes);
+    updateApplication(item.id, changes);
     render();
   });
   return select;
@@ -125,8 +156,9 @@ function inlineInput(item, field, placeholder, extraClass = "") {
   });
   input.addEventListener("change", () => {
     const value = input.value.trim();
-    item[field] = value;
-    updateApplication(item.id, { [field]: value });
+    const changes = { [field]: value, editedAt: new Date().toISOString() };
+    Object.assign(item, changes);
+    updateApplication(item.id, changes);
   });
   return input;
 }
@@ -136,6 +168,13 @@ async function deleteApplication(item) {
   const { applications } = await api.storage.local.get("applications");
   const list = (Array.isArray(applications) ? applications : []).filter((entry) => entry.id !== item.id);
   await api.storage.local.set({ applications: list });
+}
+
+function statusCell(item) {
+  const cell = el("td", { class: "status-cell" }, [statusSelect(item)]);
+  const date = statusDate(item);
+  if (date) cell.append(el("span", { class: "since", text: ago(date), title: formatDate(date) }));
+  return cell;
 }
 
 function row(item) {
@@ -151,7 +190,7 @@ function row(item) {
   return el("tr", {}, [
     el("td", { class: "company" }, [companyCell]),
     el("td", {}, [inlineInput(item, "role", "Role")]),
-    el("td", { class: "status-cell" }, [statusSelect(item)]),
+    statusCell(item),
     el("td", { class: "notes" }, [inlineInput(item, "notes", "Add a note")]),
     fillCell(item),
     el("td", { class: "date", text: formatDate(item.lastFilledAt) }),
@@ -374,7 +413,7 @@ function csvCell(value) {
 
 function exportCsv() {
   const groups = buildGroups().filter((group) => filter === "all" || group.key === filter);
-  const header = ["Company", "Role", "Profile", "Status", "Notes", "Site", "Fields filled", "Fields left for you", "Answers kept", "Answers edited", "First filled", "Last filled", "Link"];
+  const header = ["Company", "Role", "Profile", "Status", "Notes", "Site", "Fields filled", "Fields left for you", "Answers kept", "Answers edited", "First filled", "Last filled", "Applied", "Status changed", "Link"];
   const lines = [header.map(csvCell).join(",")];
   for (const group of groups) {
     for (const item of group.items) {
@@ -392,6 +431,8 @@ function exportCsv() {
           item.fill?.changed ?? "",
           formatDate(item.firstFilledAt),
           formatDate(item.lastFilledAt),
+          formatDate(item.appliedAt ?? ""),
+          formatDate(item.statusAt ?? ""),
           item.url,
         ]
           .map(csvCell)

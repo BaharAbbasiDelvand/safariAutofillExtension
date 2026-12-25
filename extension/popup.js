@@ -20,6 +20,19 @@ function describe(response, name) {
   return parts.join(" ");
 }
 
+const pause = (ms) => new Promise((resolve) => setTimeout(() => resolve(null), ms));
+
+async function patience(tabId, isDone) {
+  await pause(3000);
+  for (let waited = 3; tabId != null && waited < 60; waited += 1) {
+    const busy = await Promise.race([api.tabs.sendMessage(tabId, { type: "ra-busy" }).catch(() => null), pause(500)]);
+    if (busy !== true || isDone()) break;
+    result.textContent = "Still filling…";
+    await pause(1000);
+  }
+  return null;
+}
+
 async function fill(profile) {
   activeProfileId = profile.id;
   await api.storage.local.set({ activeProfileId });
@@ -27,12 +40,14 @@ async function fill(profile) {
   for (const button of list.querySelectorAll("button")) button.disabled = true;
   result.textContent = "Filling…";
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 3000));
+  let done = false;
   const request =
     tab?.id == null
       ? Promise.resolve(null)
       : api.tabs.sendMessage(tab.id, { type: "ra-fill", profileId: profile.id }).catch(() => null);
-  result.textContent = describe(await Promise.race([request, timeout]), profile.name);
+  const response = await Promise.race([request, patience(tab?.id, () => done)]);
+  done = true;
+  result.textContent = describe(response, profile.name);
   for (const button of list.querySelectorAll("button")) button.disabled = false;
 }
 

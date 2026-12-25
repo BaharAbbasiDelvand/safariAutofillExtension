@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Menus inside sections</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 24px auto; }
+    label { display: block; font-size: 14px; margin: 10px 0 4px; }
+    .block { border: 1px solid #ddd; padding: 8px 12px; margin: 8px 0; }
+    .menu-button { width: 100%; padding: 8px; text-align: left; font: inherit; background: #fff; border: 1px solid #bbb; border-radius: 4px; }
+    .popup { position: absolute; background: #fff; border: 1px solid #bbb; max-height: 180px; overflow: auto; }
+    .popup ul { margin: 0; padding: 0; list-style: none; }
+    .popup li { padding: 6px 10px; }
+    input[type=text] { width: 100%; padding: 6px; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <form>
+    <h3>Work Experience</h3>
+    <div id="jobs"></div>
+    <h3>Education</h3>
+    <div class="block" id="education"></div>
+    <h3>Languages</h3>
+    <div id="languages"></div>
+    <h3>Application Questions</h3>
+    <div id="questions"></div>
+  </form>
+
+  <script type="module">
+    const MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December";
+    const LEVELS = "1 - Beginner|2 - Intermediate|3 - Advanced|4 - Fluent|5 - Native";
+    let popup = null;
+    let opened = null;
+    window.menuOpens = {};
+
+    function hide() {
+      popup?.remove();
+      opened?.setAttribute("aria-expanded", "false");
+      popup = null;
+      opened = null;
+    }
+
+    function text(id, label) {
+      return `<label for="${id}">${label}</label><input type="text" id="${id}">`;
+    }
+
+    function menu(id, label, options) {
+      return `<label for="${id}">${label}</label>
+        <button type="button" class="menu-button" id="${id}" data-label="${label}" data-options="${options}" aria-haspopup="listbox" aria-expanded="false" aria-label="${label} Select One">Select One</button>`;
+    }
+
+    function show(button) {
+      hide();
+      opened = button;
+      menuOpens[button.id] = (menuOpens[button.id] ?? 0) + 1;
+      button.setAttribute("aria-expanded", "true");
+      setTimeout(() => {
+        if (opened !== button) return;
+        popup = document.createElement("div");
+        popup.className = "popup";
+        const list = document.createElement("ul");
+        list.setAttribute("role", "listbox");
+        for (const value of ["Select One", ...button.dataset.options.split("|")]) {
+          const option = document.createElement("li");
+          option.setAttribute("role", "option");
+          option.textContent = value;
+          option.addEventListener("click", () => {
+            hide();
+            button.textContent = value;
+            button.setAttribute("aria-label", `${button.dataset.label} ${value}`);
+          });
+          list.append(option);
+        }
+        popup.append(list);
+        const box = button.getBoundingClientRect();
+        popup.style.left = `${box.left + scrollX}px`;
+        popup.style.top = `${box.bottom + scrollY}px`;
+        document.body.append(popup);
+      }, 30);
+    }
+
+    document.getElementById("jobs").innerHTML = [1, 2]
+      .map(
+        (n) => `<div class="block"><h4>Work Experience ${n}</h4>
+          ${text(`workExperience-${n}--jobTitle`, "Job Title")}
+          ${text(`workExperience-${n}--company`, "Company")}
+          ${menu(`workExperience-${n}--startMonth`, "Start Month", MONTHS)}
+          ${text(`workExperience-${n}--startYear`, "Start Year")}
+          ${menu(`workExperience-${n}--endMonth`, "End Month", MONTHS)}
+          ${text(`workExperience-${n}--endYear`, "End Year")}</div>`,
+      )
+      .join("");
+    document.getElementById("education").innerHTML =
+      text("education-1--school", "School or University") +
+      menu("education-1--degree", "Degree", "High School Diploma|Associates|Bachelors|Masters|Ph.D.");
+    document.getElementById("languages").innerHTML = [1, 2]
+      .map(
+        (n) => `<div class="block"><h4>Languages ${n}</h4>
+          ${menu(`language-${n}--language`, "Language", "English|French|Spanish")}
+          ${menu(`language-${n}--reading`, "Reading", LEVELS)}
+          ${menu(`language-${n}--speaking`, "Speaking", LEVELS)}</div>`,
+      )
+      .join("");
+    document.getElementById("questions").innerHTML =
+      menu("fluentEnglish", "Are you fluent in English?", "Yes|No") +
+      menu("fluentFrench", "Are you fluent in French?", "Yes|No") +
+      menu("degreeKind", "Which degree did you complete?", "Bachelor of Arts|Bachelor of Science|Master of Science");
+
+    document.querySelectorAll(".menu-button").forEach((button) =>
+      button.addEventListener("click", () => (opened === button ? hide() : show(button))),
+    );
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") hide();
+    });
+    window.formState = () =>
+      Object.fromEntries(
+        [...document.querySelectorAll(".menu-button, input[type=text]")].map((el) => [el.id, el.value || el.textContent]),
+      );
+  </script>
+  <script src="shim.js"></script>
+  <script src="../extension/content.js"></script>
+</body>
+</html>

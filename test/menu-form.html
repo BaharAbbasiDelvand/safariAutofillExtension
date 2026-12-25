@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Button menus</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 24px auto; }
+    label { display: block; font-size: 14px; margin: 14px 0 4px; }
+    .menu-button { width: 100%; padding: 8px; text-align: left; font: inherit; background: #fff; border: 1px solid #bbb; border-radius: 4px; }
+    .holder { position: relative; }
+    .shadow { position: absolute; bottom: 0; left: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+    .popup { position: absolute; background: #fff; border: 1px solid #bbb; max-height: 180px; overflow: auto; }
+    .popup ul { margin: 0; padding: 0; list-style: none; }
+    .popup li { padding: 6px 10px; cursor: pointer; }
+    input.plain { width: 100%; padding: 6px; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <h2>My Information</h2>
+  <form>
+    <div class="menu" data-name="country" data-label="Country" data-required="1" data-options="United States of America|Canada|Mexico"></div>
+    <div id="address"></div>
+    <div class="menu" data-name="phoneType" data-label="Phone Device Type" data-required="1" data-options="Home|Mobile"></div>
+
+    <h2>Application Questions</h2>
+    <div class="menu" data-name="authorized" data-label="Are you legally authorized to work in this country?" data-required="1" data-options="Yes|No"></div>
+    <div class="menu" data-name="sponsorship" data-label="Will you now or in the future require sponsorship?" data-required="1" data-options="Yes|No" data-delay="400"></div>
+    <div class="menu" data-name="relocate" data-label="Are you willing to relocate?" data-options="Yes|No" data-chosen="No"></div>
+    <div class="menu" data-name="gender" data-label="Gender" data-required="1" data-options="Woman|Man"></div>
+
+    <h2>Languages</h2>
+    <div class="menu" data-name="language" data-label="Language" data-options="English|French"></div>
+  </form>
+
+  <script type="module">
+    let popup = null;
+    let opened = null;
+    window.menuOpens = {};
+    window.submits = 0;
+
+    function closeMenu() {
+      popup?.remove();
+      opened?.setAttribute("aria-expanded", "false");
+      popup = null;
+      opened = null;
+    }
+
+    function choose(button, shadow, host, text) {
+      button.textContent = text;
+      button.value = text;
+      button.setAttribute("aria-label", `${host.dataset.label} ${text}${host.dataset.required ? " Required" : ""}`);
+      shadow.value = text;
+      if (host.dataset.name === "country") drawAddress(text);
+    }
+
+    function openMenu(button, shadow, host) {
+      closeMenu();
+      menuOpens[host.dataset.name] = (menuOpens[host.dataset.name] ?? 0) + 1;
+      opened = button;
+      button.setAttribute("aria-expanded", "true");
+      const show = () => {
+        if (opened !== button) return;
+        popup = document.createElement("div");
+        popup.className = "popup";
+        const list = document.createElement("ul");
+        list.setAttribute("role", "listbox");
+        for (const text of ["Select One", ...host.dataset.options.split("|")]) {
+          const option = document.createElement("li");
+          option.setAttribute("role", "option");
+          option.textContent = text;
+          option.addEventListener("click", () => {
+            closeMenu();
+            choose(button, shadow, host, text);
+          });
+          list.append(option);
+        }
+        popup.append(list);
+        const box = button.getBoundingClientRect();
+        popup.style.left = `${box.left + scrollX}px`;
+        popup.style.top = `${box.bottom + scrollY}px`;
+        popup.style.width = `${box.width}px`;
+        document.body.append(popup);
+      };
+      setTimeout(show, Number(host.dataset.delay ?? 30));
+    }
+
+    function drawMenu(host) {
+      const id = `${host.dataset.name}--${host.dataset.name}`;
+      host.innerHTML = `
+        <label for="${id}">${host.dataset.label}${host.dataset.required ? "*" : ""}</label>
+        <div class="holder">
+          <button type="button" class="menu-button" id="${id}" name="${host.dataset.name}" aria-haspopup="listbox" aria-expanded="false"></button>
+          <input type="text" class="shadow" tabindex="-1">
+        </div>`;
+      const button = host.querySelector("button");
+      const shadow = host.querySelector("input");
+      choose(button, shadow, { dataset: { ...host.dataset, name: "" } }, host.dataset.chosen ?? "Select One");
+      button.addEventListener("click", () => {
+        if (opened === button) closeMenu();
+        else openMenu(button, shadow, host);
+      });
+    }
+
+    function drawAddress(country) {
+      const regions = country === "Canada" ? "Alberta|Ontario|Quebec" : "California|New York|Texas";
+      setTimeout(() => {
+        document.getElementById("address").innerHTML = `
+          <label for="city">City</label>
+          <input id="city" class="plain" type="text">
+          <div class="menu" data-name="region" data-label="${country === "Canada" ? "Province or Territory" : "State"}" data-required="1" data-options="${regions}"></div>`;
+        drawMenu(document.querySelector("#address .menu"));
+      }, 200);
+    }
+
+    document.querySelectorAll(".menu").forEach(drawMenu);
+    drawAddress("United States of America");
+    document.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      submits += 1;
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeMenu();
+    });
+    window.menuState = () =>
+      Object.fromEntries(
+        [...document.querySelectorAll(".menu-button")].map((button) => [
+          button.name,
+          `${button.textContent} [${button.className.replace("menu-button", "").trim()}]`,
+        ]),
+      );
+  </script>
+  <script src="shim.js"></script>
+  <script src="../extension/content.js"></script>
+</body>
+</html>

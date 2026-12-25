@@ -30,6 +30,30 @@ const FIELD_SELECTOR = [
   ":not([type=reset]):not([type=image]):not([type=checkbox]):not([type=range]):not([type=color])",
 ].join("") + ", textarea, select";
 
+const MENU_SELECTOR = "button[aria-haspopup=listbox], button[role=combobox]";
+const MENU_KEYS = new Set([
+  "custom",
+  "languages",
+  "country",
+  "state",
+  "city",
+  "school",
+  "degree",
+  "major",
+  "graduationYear",
+  "yearsExperience",
+  "salaryExpectation",
+  "startDate",
+  "pronouns",
+  "workAuthorized",
+  "needsSponsorship",
+  "willingToRelocate",
+  "gender",
+  "ethnicity",
+  "veteranStatus",
+  "disabilityStatus",
+]);
+
 const AUTOCOMPLETE = {
   "given-name": "firstName",
   "additional-name": "middleName",
@@ -208,7 +232,7 @@ function looksLikeTrap(el, info) {
   if (el.tagName === "SELECT" || el.type === "file" || el.type === "radio") return false;
   const hint = `${el.name} ${el.id} ${el.className}`.toLowerCase();
   if (TRAP_HINT.test(hint) || TRAP_TEXT.test(info.raw.toLowerCase())) return true;
-  if (isPicker(el)) return Boolean(el.closest("[aria-hidden=true], [inert]"));
+  if (isPicker(el) || isMenu(el)) return Boolean(el.closest("[aria-hidden=true], [inert]"));
   return hiddenFromPeople(el);
 }
 
@@ -240,7 +264,20 @@ function idsText(ids) {
 
 function describe(el, group) {
   const human = [];
-  if (group) {
+  if (isMenu(el)) {
+    const shown = cleanText(el.textContent, 300);
+    const ownLabel = cleanText(el.getAttribute("aria-label") ?? "", 300);
+    for (const label of el.labels ?? []) human.push(label.textContent);
+    human.push(
+      (el.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .filter((id) => id && id !== el.id)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" "),
+      shown ? ownLabel.replace(shown, " ") : ownLabel,
+    );
+    if (!human.some((text) => normalize(text))) human.push(menuContext(el));
+  } else if (group) {
     human.push(el.closest("fieldset")?.querySelector("legend")?.textContent ?? "");
     const radiogroup = el.closest("[role=radiogroup]");
     human.push(radiogroup?.getAttribute("aria-label") ?? "", idsText(radiogroup?.getAttribute("aria-labelledby")));
@@ -374,7 +411,7 @@ function buildPlan(profile) {
   const headings = [...document.querySelectorAll(HEADING_SELECTOR)];
   const entries = { history: [], languages: [] };
   for (const el of document.querySelectorAll(`${FIELD_SELECTOR}, input[type=checkbox]`)) {
-    if (el.type === "radio" || el.type === "file" || el.disabled || !isVisible(el)) continue;
+    if (el.type === "radio" || el.type === "file" || el.disabled || !isVisible(el) || isMenuShadow(el)) continue;
     const section = sectionOf(el, headings);
     if (!section || !wanted[section]) continue;
     const info = describe(el, null);
@@ -773,6 +810,87 @@ async function fillPicker(el, value, correct) {
   return owned ? "skip" : "miss";
 }
 
+function isMenu(el) {
+  return el.matches(MENU_SELECTOR);
+}
+
+function isMenuShadow(el) {
+  if (el.tagName !== "INPUT" || el.type !== "text" || !el.previousElementSibling?.matches(MENU_SELECTOR)) return false;
+  return hiddenFromPeople(el) || !(el.labels?.length || el.getAttribute("aria-label") || el.placeholder);
+}
+
+function menuContext(el) {
+  let best = "";
+  let node = el.parentElement;
+  for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
+    const others = [...node.querySelectorAll(`${FIELD_SELECTOR}, ${MENU_SELECTOR}`)];
+    if (!others.every((other) => other === el || isMenuShadow(other))) break;
+    const clone = node.cloneNode(true);
+    clone.querySelectorAll(`${MENU_SELECTOR}, [role=listbox], script, style`).forEach((child) => child.remove());
+    const text = cleanText(clone.textContent, 300);
+    if (text) best = text;
+  }
+  return best;
+}
+
+function menuDisplay(el) {
+  const clone = el.cloneNode(true);
+  clone.querySelectorAll("[aria-hidden=true], script, style").forEach((node) => node.remove());
+  const text = clone.textContent.replace(/\s+/g, " ").trim();
+  return PLACEHOLDER_TEXT.test(text) ? "" : text;
+}
+
+function shownLists() {
+  return [...document.querySelectorAll("[role=listbox]")].filter(isShown);
+}
+
+function menuOptions(el, before) {
+  const named = (el.getAttribute("aria-controls") ?? "")
+    .split(/\s+/)
+    .map((id) => id && document.getElementById(id))
+    .filter((node) => node && isShown(node));
+  const lists = named.length ? named : shownLists().filter((list) => !before.has(list));
+  return lists
+    .flatMap((list) => [...list.querySelectorAll("[role=option]")])
+    .filter((option) => isShown(option) && option.getAttribute("aria-disabled") !== "true");
+}
+
+async function closeMenu(el, before) {
+  const isOpen = () => el.getAttribute("aria-expanded") === "true" || menuOptions(el, before).length > 0;
+  if (!isOpen()) return;
+  press(el);
+  await sleep(120);
+  if (isOpen()) pressKey(el, "Escape");
+}
+
+async function fillMenu(el, value, correct) {
+  const current = menuDisplay(el);
+  const owned = Boolean(current) && ours.get(el) !== current;
+  if (owned && !correct) return "skip";
+  if (current && pickOption([{ text: current, value: current }], value)) return "same";
+
+  const before = new Set(shownLists());
+  if (el.getAttribute("aria-expanded") !== "true") press(el);
+  const options = await waitFor(() => {
+    const found = menuOptions(el, before);
+    return found.length ? found : null;
+  }, 1500);
+  const choice = options && pickOption(optionChoices(options), value);
+  if (!choice) {
+    await closeMenu(el, before);
+    return owned ? "skip" : "miss";
+  }
+  press(choice.node);
+  const shown = await waitFor(() => {
+    const text = menuDisplay(el);
+    return text && pickOption([{ text, value: text }], choice.text) ? text : null;
+  }, 800);
+  await closeMenu(el, before);
+  if (!shown) return "miss";
+  ours.set(el, shown);
+  return owned ? "corrected" : "filled";
+}
+
 function radioLabel(radio) {
   return (
     [...(radio.labels ?? [])].map((label) => label.textContent).join(" ") ||
@@ -899,6 +1017,7 @@ function apply(el, group, { key, value }, manual) {
   if (el.type === "file") return attachFile(el, value);
   if (group) return fillRadio(group, value, correct);
   if (el.tagName === "SELECT") return fillSelect(el, value, correct);
+  if (isMenu(el)) return MENU_KEYS.has(key) ? fillMenu(el, value, correct) : "none";
   if (isPicker(el)) return fillPicker(el, value, correct);
   return fillText(el, value, key, correct);
 }
@@ -909,12 +1028,13 @@ function currentDisplay(el, group) {
     return checked ? radioLabel(checked).trim() : "";
   }
   if (el.tagName === "SELECT") return el.selectedIndex > 0 ? el.options[el.selectedIndex].text.trim() : "";
+  if (isMenu(el)) return menuDisplay(el);
   if (isPicker(el)) return pickerDisplay(el);
   return el.value;
 }
 
 function keepBlank(el, group, manual) {
-  if (group || el.type === "file" || isPicker(el)) return "none";
+  if (group || el.type === "file" || isPicker(el) || isMenu(el)) return "none";
   const currentValue = el.tagName === "SELECT" ? (el.selectedIndex > 0 ? el.value : "") : el.value;
   if (!currentValue.trim()) return "same";
   const owned = ours.get(el) === currentValue;
@@ -930,7 +1050,7 @@ function keepBlank(el, group, manual) {
 }
 
 function clearOwned(el, group) {
-  if (group || el.type === "file" || isPicker(el)) return false;
+  if (group || el.type === "file" || isPicker(el) || isMenu(el)) return false;
   const currentValue = el.tagName === "SELECT" ? (el.selectedIndex > 0 ? el.value : "") : el.value;
   if (!currentValue || ours.get(el) !== currentValue) return false;
   if (el.tagName === "SELECT") {
@@ -946,6 +1066,7 @@ function clearOwned(el, group) {
 function isEmpty(el, group) {
   if (group) return !group.some((radio) => radio.checked);
   if (el.type === "file") return !el.files?.length;
+  if (isMenu(el)) return !menuDisplay(el);
   if (isPicker(el)) return !pickerDisplay(el);
   return !el.value.trim();
 }
@@ -954,7 +1075,8 @@ function isRequired(el, group, raw) {
   const members = group ?? [el];
   return (
     members.some((member) => member.required || member.getAttribute("aria-required") === "true") ||
-    raw.includes("*")
+    raw.includes("*") ||
+    (isMenu(el) && /\brequired\b/i.test(el.getAttribute("aria-label") ?? ""))
   );
 }
 
@@ -1209,9 +1331,15 @@ async function pickProfile(profileId) {
 }
 
 let queue = Promise.resolve();
+let running = 0;
 
 function run(manual, profileId) {
-  const next = queue.then(() => fillPage(manual, profileId));
+  running += 1;
+  const next = queue
+    .then(() => fillPage(manual, profileId))
+    .finally(() => {
+      running -= 1;
+    });
   queue = next.catch(() => {});
   return next;
 }
@@ -1223,33 +1351,32 @@ function userIsTyping() {
 
 async function fillPage(manual, profileId) {
   const profile = await pickProfile(profileId);
-  const elements = [...document.querySelectorAll(FIELD_SELECTOR)];
+  const elements = [...document.querySelectorAll(`${FIELD_SELECTOR}, ${MENU_SELECTOR}`)];
   if (!profile?.fields) return { found: elements.length > 0, noProfile: true, filled: 0, check: 0 };
 
   ensureStyles();
   if (manual) await addMissingJobs(profile);
-  const plan = buildPlan(profile);
-  const fields = [...document.querySelectorAll(FIELD_SELECTOR)];
+  let plan = new Map();
   const seenRadioNames = new Set();
   let found = 0;
   let filled = 0;
   let corrected = 0;
   let check = 0;
 
-  for (const el of fields) {
-    if (el.disabled || el.readOnly || !isVisible(el)) continue;
-    if (!manual && processed.has(el)) continue;
-    if (!manual && isPicker(el) && userIsTyping()) continue;
+  const visit = async (el) => {
+    if (el.disabled || el.readOnly || !isVisible(el) || isMenuShadow(el)) return;
+    if (!manual && processed.has(el)) return;
+    if (!manual && (isPicker(el) || isMenu(el)) && userIsTyping()) return;
 
     let group = null;
     if (el.type === "radio") {
-      if (!el.name || seenRadioNames.has(el.name)) continue;
+      if (!el.name || seenRadioNames.has(el.name)) return;
       seenRadioNames.add(el.name);
       group = [...document.querySelectorAll(`input[type=radio][name="${CSS.escape(el.name)}"]`)];
     }
 
     const info = describe(el, group);
-    if (!group && looksLikeTrap(el, info)) continue;
+    if (!group && looksLikeTrap(el, info)) return;
     found += 1;
     const match = resolve(el, info, profile, plan, group);
     const previous = currentDisplay(el, group);
@@ -1282,9 +1409,26 @@ async function fillPage(manual, profileId) {
       target.classList.add("ra-filled");
     } else if (outcome === "miss" || (isEmpty(el, group) && isRequired(el, group, info.raw))) {
       check += 1;
+      if (outcome === "miss" && (isPicker(el) || isMenu(el))) processed.add(el);
       target.classList.add("ra-check");
     }
+  };
+
+  const seenMenus = new Set();
+  for (;;) {
+    const headings = [...document.querySelectorAll(HEADING_SELECTOR)];
+    const menu = [...document.querySelectorAll(MENU_SELECTOR)].find(
+      (item) => !seenMenus.has(item.id || item) && !item.disabled && isVisible(item) && !sectionOf(item, headings),
+    );
+    if (!menu || seenMenus.size >= 80) break;
+    seenMenus.add(menu.id || menu);
+    const total = filled + corrected;
+    await visit(menu);
+    if (filled + corrected > total) await sleep(ruleKey(describe(menu, null).segments) === "country" ? 500 : 80);
   }
+
+  plan = buildPlan(profile);
+  for (const el of document.querySelectorAll(FIELD_SELECTOR)) await visit(el);
 
   for (const [box, entry] of plan) {
     if (box.type !== "checkbox" || box.disabled || !isVisible(box)) continue;
@@ -1325,8 +1469,21 @@ function clearCheck(event) {
 
 document.addEventListener("input", clearCheck, true);
 document.addEventListener("change", clearCheck, true);
+document.addEventListener(
+  "click",
+  (event) => {
+    if (!event.isTrusted || !event.target.closest?.("[role=option]")) return;
+    setTimeout(() => {
+      for (const menu of document.querySelectorAll(MENU_SELECTOR)) {
+        if (menu.classList.contains("ra-check") && menuDisplay(menu)) menu.classList.remove("ra-check");
+      }
+    }, 300);
+  },
+  true,
+);
 
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "ra-busy" && running > 0) sendResponse(true);
   if (message?.type !== "ra-fill") return false;
   run(true, message.profileId).then((result) => {
     const isTop = window === window.top;

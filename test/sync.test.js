@@ -135,6 +135,47 @@ const tests = {
     assert.deepEqual(b.data.applications.map((item) => item.id), ["a", "b", "c"]);
   },
 
+  async "a new status and note survive a later refill on another Mac"() {
+    const db = server();
+    const a = device(db, { profiles: [profile("tech", "Jane")], applications: [application("a", "2026-12-01", "applied")] });
+    await a.signIn();
+    await a.sync();
+    const b = device(db, {});
+    await b.signIn();
+    await b.sync();
+    Object.assign(a.data.applications[0], {
+      status: "interviewing",
+      statusAt: "2026-12-05T10:00:00.000Z",
+      notes: "Call on Monday",
+      editedAt: "2026-12-05T10:01:00.000Z",
+    });
+    Object.assign(b.data.applications[0], { lastFilledAt: "2026-12-08T10:00:00.000Z", appliedAt: "2026-12-04T10:00:00.000Z" });
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    for (const item of [a.data.applications[0], b.data.applications[0], db.row.applications[0]]) {
+      assert.equal(item.status, "interviewing");
+      assert.equal(item.notes, "Call on Monday");
+      assert.equal(item.lastFilledAt, "2026-12-08T10:00:00.000Z");
+    }
+  },
+
+  async "moving an application back to Filled sticks"() {
+    const db = server();
+    const a = device(db, { profiles: [profile("tech", "Jane")], applications: [application("a", "2026-12-01", "applied")] });
+    await a.signIn();
+    await a.sync();
+    const b = device(db, {});
+    await b.signIn();
+    await b.sync();
+    Object.assign(a.data.applications[0], { status: "filled", statusAt: "2026-12-05T10:00:00.000Z", appliedAt: null });
+    b.data.applications[0].lastFilledAt = "2026-12-04T10:00:00.000Z";
+    await a.sync();
+    await b.sync();
+    assert.equal(b.data.applications[0].status, "filled");
+    assert.equal(b.data.applications[0].appliedAt, null);
+  },
+
   async "an old backup after a reset doesn't overwrite newer cloud data"() {
     const db = server();
     const a = device(db, { profiles: [profile("tech", "Jane")] });

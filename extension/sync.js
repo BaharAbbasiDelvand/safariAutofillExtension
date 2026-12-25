@@ -51,10 +51,27 @@ globalThis.raSync = (() => {
   }
 
   function newest(a, b) {
-    const time = (item) => Date.parse(item?.appliedAt ?? "") || Date.parse(item?.lastFilledAt ?? "") || 0;
+    const parse = (value) => Date.parse(value ?? "") || 0;
+    const time = (item) => parse(item?.appliedAt) || parse(item?.lastFilledAt);
+    const statusTime = (item) => parse(item.statusAt) || parse(item.appliedAt);
     const later = time(b) > time(a) ? b : a;
-    const status = [a.status, b.status].includes("applied") && later.status === "filled" ? "applied" : later.status;
-    return { ...later, status };
+    const merged = { ...later };
+
+    if (statusTime(a) !== statusTime(b)) {
+      const decided = statusTime(b) > statusTime(a) ? b : a;
+      const other = decided === a ? b : a;
+      merged.status = decided.status;
+      merged.statusAt = decided.statusAt;
+      merged.appliedAt = decided.status === "filled" ? null : decided.appliedAt ?? other.appliedAt ?? null;
+    } else if (later.status === "filled" && [a.status, b.status].includes("applied")) {
+      merged.status = "applied";
+    }
+
+    if (parse(a.editedAt) !== parse(b.editedAt)) {
+      const edited = parse(b.editedAt) > parse(a.editedAt) ? b : a;
+      for (const field of ["company", "role", "notes", "editedAt"]) merged[field] = edited[field];
+    }
+    return merged;
   }
 
   function unionById(primary, secondary, combine) {

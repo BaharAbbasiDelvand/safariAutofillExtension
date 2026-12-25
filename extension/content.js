@@ -891,6 +891,69 @@ function pickFromMenu(el, choices, key, decide) {
   return pickOption(choices, value) ?? (key === "degree" ? pickDegree(choices, value) : null);
 }
 
+function menuScroller(option) {
+  let node = option.parentElement;
+  while (node && node !== document.body && node !== document.documentElement) {
+    if (node.scrollHeight > node.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+function scrollMenu(scroller, top) {
+  scroller.scrollTop = top;
+  scroller.dispatchEvent(new Event("scroll"));
+}
+
+async function readMenu(el, before, key, decide) {
+  const seen = new Map();
+  const exact = normalize(decide());
+  const end = Date.now() + 10000;
+  let choices = [];
+  let finished = false;
+  while (Date.now() < end) {
+    const options = menuOptions(el, before);
+    if (!options.length) break;
+    const scroller = menuScroller(options[0]);
+    const count = seen.size;
+    for (const choice of optionChoices(options)) {
+      if (!seen.has(choice.text)) seen.set(choice.text, { ...choice, top: scroller?.scrollTop ?? 0 });
+    }
+    choices = [...seen.values()];
+    const total = Number(options[0].getAttribute("aria-setsize"));
+    if (!scroller || choices.some((choice) => normalize(choice.text) === exact) || (total > 0 && seen.size >= total)) {
+      finished = true;
+      break;
+    }
+
+    const limit = scroller.scrollHeight - scroller.clientHeight;
+    const last = options.at(-1).getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    const next = Math.min(limit, Math.max(last - 40, scroller.scrollTop + scroller.clientHeight / 2));
+    const atEnd = scroller.scrollTop >= limit - 2;
+    if (atEnd && seen.size === count) {
+      finished = true;
+      break;
+    }
+    scrollMenu(scroller, atEnd ? limit : next);
+    await waitFor(
+      () => optionChoices(menuOptions(el, before)).some((choice) => !seen.has(choice.text)),
+      next >= limit - 2 ? 900 : 300,
+    );
+  }
+  return { choices, choice: finished ? pickFromMenu(el, choices, key, decide) : null };
+}
+
+async function reachOption(el, before, choice) {
+  const find = () => optionChoices(menuOptions(el, before)).find((item) => item.text === choice.text)?.node;
+  const shown = find();
+  if (shown) return shown;
+  const any = menuOptions(el, before)[0];
+  const scroller = any && menuScroller(any);
+  if (!scroller) return null;
+  scrollMenu(scroller, choice.top);
+  return waitFor(find, 900);
+}
+
 async function fillMenu(el, key, decide, correct) {
   const current = menuDisplay(el);
   const owned = Boolean(current) && ours.get(el) !== current;
@@ -907,15 +970,19 @@ async function fillMenu(el, key, decide, correct) {
     const found = menuOptions(el, before);
     return found.length ? found : null;
   }, 1500);
-  const choices = options && optionChoices(options);
-  const choice = choices && pickFromMenu(el, choices, key, decide);
+  const { choices, choice } = options ? await readMenu(el, before, key, decide) : { choices: null, choice: null };
   if (choices) menuChoices.set(el, choices.map(({ text, value }) => ({ text, value })));
   if (!choice || choice.text === current) {
     await closeMenu(el, before);
     if (choice) return "same";
     return owned ? "skip" : "miss";
   }
-  press(choice.node);
+  const target = await reachOption(el, before, choice);
+  if (!target) {
+    await closeMenu(el, before);
+    return owned ? "skip" : "miss";
+  }
+  press(target);
   const shown = await waitFor(() => {
     const text = menuDisplay(el);
     return text && pickOption([{ text, value: text }], choice.text) ? text : null;

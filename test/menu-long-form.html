@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Long menus</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 24px auto; }
+    label { display: block; font-size: 14px; margin: 14px 0 4px; }
+    .menu-button { width: 100%; padding: 8px; text-align: left; font: inherit; background: #fff; border: 1px solid #bbb; border-radius: 4px; }
+    .popup { position: absolute; width: 400px; height: 180px; background: #fff; border: 1px solid #bbb; overflow-y: auto; }
+    .popup ul { position: relative; margin: 0; padding: 0; list-style: none; }
+    .popup li { box-sizing: border-box; height: 30px; padding: 6px 10px; }
+    .popup.window li { position: absolute; left: 0; right: 0; }
+  </style>
+</head>
+<body>
+  <h2>Long menus</h2>
+  <form id="form"></form>
+
+  <script type="module">
+    const filler = (word, count) => Array.from({ length: count }, (_, index) => `${word} ${index + 1}`);
+    const MENUS = [
+      { id: "country", label: "Country", kind: "window", options: [...filler("Atlantis", 90), "Canada", ...filler("Zembla", 60)] },
+      { id: "state", label: "Province", kind: "pages", options: ["Ontario Valley", ...filler("Region", 55), "Ontario", ...filler("Territory", 20)] },
+      { id: "school", label: "School or University", kind: "pages", options: [...filler("College", 70), "University of Toronto", "University of Waterloo"] },
+      { id: "major", label: "Field of Study", kind: "plain", options: [...filler("Arts", 120), "Computer Science", ...filler("Zoology", 40)] },
+      { id: "city", label: "City", kind: "pages", options: filler("Town", 50) },
+      { id: "degree", label: "Degree", kind: "window", options: [...filler("Diploma", 40), "Bachelors", "Masters"] },
+    ];
+    const ROW = 30;
+    let popup = null;
+    let opened = null;
+    window.menuOpens = {};
+
+    function hide() {
+      popup?.remove();
+      opened?.setAttribute("aria-expanded", "false");
+      popup = null;
+      opened = null;
+    }
+
+    function row(button, value) {
+      const option = document.createElement("li");
+      option.setAttribute("role", "option");
+      option.textContent = value;
+      option.addEventListener("click", () => {
+        hide();
+        button.textContent = value;
+      });
+      return option;
+    }
+
+    function show(button, menu) {
+      hide();
+      opened = button;
+      menuOpens[menu.id] = (menuOpens[menu.id] ?? 0) + 1;
+      button.setAttribute("aria-expanded", "true");
+      const box = document.createElement("div");
+      box.className = `popup ${menu.kind}`;
+      const list = document.createElement("ul");
+      list.setAttribute("role", "listbox");
+      box.append(list);
+      const place = button.getBoundingClientRect();
+      box.style.left = `${place.left + scrollX}px`;
+      box.style.top = `${place.bottom + scrollY}px`;
+      document.body.append(box);
+      popup = box;
+
+      if (menu.kind === "plain") list.append(...menu.options.map((value) => row(button, value)));
+      if (menu.kind === "window") {
+        list.style.height = `${menu.options.length * ROW}px`;
+        const draw = () => {
+          const from = Math.max(0, Math.floor(box.scrollTop / ROW) - 2);
+          list.replaceChildren(
+            ...menu.options.slice(from, from + 12).map((value, index) => {
+              const option = row(button, value);
+              option.style.top = `${(from + index) * ROW}px`;
+              return option;
+            }),
+          );
+        };
+        box.addEventListener("scroll", () => setTimeout(draw, 20));
+        draw();
+      }
+      if (menu.kind === "pages") {
+        let loading = false;
+        const more = () => {
+          const have = list.children.length;
+          list.append(...menu.options.slice(have, have + 20).map((value) => row(button, value)));
+        };
+        box.addEventListener("scroll", () => {
+          if (loading || box.scrollTop + box.clientHeight < box.scrollHeight - ROW) return;
+          loading = true;
+          setTimeout(() => {
+            more();
+            loading = false;
+          }, 250);
+        });
+        more();
+      }
+    }
+
+    for (const menu of MENUS) {
+      const label = document.createElement("label");
+      label.htmlFor = menu.id;
+      label.textContent = `${menu.label}*`;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.id = menu.id;
+      button.className = "menu-button";
+      button.textContent = "Select One";
+      button.setAttribute("aria-haspopup", "listbox");
+      button.setAttribute("aria-expanded", "false");
+      button.addEventListener("click", () => (opened === button ? hide() : show(button, menu)));
+      document.getElementById("form").append(label, button);
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") hide();
+    });
+    window.menuState = () =>
+      Object.fromEntries([...document.querySelectorAll(".menu-button")].map((button) => [button.id, button.textContent]));
+  </script>
+  <script src="shim.js"></script>
+  <script src="../extension/content.js"></script>
+</body>
+</html>

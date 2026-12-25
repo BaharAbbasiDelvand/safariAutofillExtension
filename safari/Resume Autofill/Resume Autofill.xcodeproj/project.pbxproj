@@ -25,6 +25,7 @@
 		D934259930CF1B640068BC1E /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = D934259130CF1B640068BC1E /* popup.css */; };
 		B52A3E0B9BC23160FB1F9FAE /* applications.js in Resources */ = {isa = PBXBuildFile; fileRef = 604F3CCC0B953F2C9908F5D0 /* applications.js */; };
 		019F9D5817F5BE9786E74161 /* sync.js in Resources */ = {isa = PBXBuildFile; fileRef = 6A41021448E826A8F2C521D1 /* sync.js */; };
+		A71C3E5D90B24F6881D2C4E7 /* followups.js in Resources */ = {isa = PBXBuildFile; fileRef = B82D4F6EA1C35A7992E3D5F8 /* followups.js */; };
 		4F1E90F2CF0A0C60FE556839 /* popup-sync.js in Resources */ = {isa = PBXBuildFile; fileRef = FC6CAD367FEF4693C9E883D8 /* popup-sync.js */; };
 		9D88F592CCE47EFAD43D6F78 /* auth.js in Resources */ = {isa = PBXBuildFile; fileRef = 2D1C59D30B7883D3983FB6A8 /* auth.js */; };
 		E0B4AE52BC3F359FF6AA7710 /* config.js in Resources */ = {isa = PBXBuildFile; fileRef = D3B9D58808BFF202988F5D0C /* config.js */; };
@@ -82,6 +83,7 @@
 		D934259130CF1B640068BC1E /* popup.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; name = popup.css; path = ../../../extension/popup.css; sourceTree = "<group>"; };
 		604F3CCC0B953F2C9908F5D0 /* applications.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = applications.js; path = ../../../extension/applications.js; sourceTree = "<group>"; };
 		6A41021448E826A8F2C521D1 /* sync.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = sync.js; path = ../../../extension/sync.js; sourceTree = "<group>"; };
+		B82D4F6EA1C35A7992E3D5F8 /* followups.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = followups.js; path = ../../../extension/followups.js; sourceTree = "<group>"; };
 		FC6CAD367FEF4693C9E883D8 /* popup-sync.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = popup-sync.js; path = ../../../extension/popup-sync.js; sourceTree = "<group>"; };
 		2D1C59D30B7883D3983FB6A8 /* auth.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = auth.js; path = ../../../extension/auth.js; sourceTree = "<group>"; };
 		D3B9D58808BFF202988F5D0C /* config.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = config.js; path = ../../../extension/config.js; sourceTree = "<group>"; };
@@ -172,6 +174,7 @@
 				D934259130CF1B640068BC1E /* popup.css */,
 				604F3CCC0B953F2C9908F5D0 /* applications.js */,
 				6A41021448E826A8F2C521D1 /* sync.js */,
+				B82D4F6EA1C35A7992E3D5F8 /* followups.js */,
 				FC6CAD367FEF4693C9E883D8 /* popup-sync.js */,
 				2D1C59D30B7883D3983FB6A8 /* auth.js */,
 				D3B9D58808BFF202988F5D0C /* config.js */,
@@ -284,6 +287,7 @@
 				D934259930CF1B640068BC1E /* popup.css in Resources */,
 				B52A3E0B9BC23160FB1F9FAE /* applications.js in Resources */,
 				019F9D5817F5BE9786E74161 /* sync.js in Resources */,
+				A71C3E5D90B24F6881D2C4E7 /* followups.js in Resources */,
 				4F1E90F2CF0A0C60FE556839 /* popup-sync.js in Resources */,
 				9D88F592CCE47EFAD43D6F78 /* auth.js in Resources */,
 				E0B4AE52BC3F359FF6AA7710 /* config.js in Resources */,

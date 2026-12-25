@@ -33,6 +33,7 @@ const FIELD_SELECTOR = [
 const MENU_SELECTOR = "button[aria-haspopup=listbox], button[role=combobox]";
 const MENU_KEYS = new Set([
   "custom",
+  "history",
   "languages",
   "country",
   "state",
@@ -138,6 +139,15 @@ const LEVELS = {
   basic: { label: "Basic", words: ["basic", "elementary", "beginner", "novice", "a2", "a1"] },
 };
 
+const DEGREE_GROUPS = [
+  /\bhigh school\b|\bged\b|\bsecondary\b/,
+  /\bassociate/,
+  /\bbachelor|\bb ?(s|a|sc|eng|tech|com|ba)\b/,
+  /\bmaster|\bm ?(s|a|sc|eng|ba)\b/,
+  /\bph ?d\b|\bdoctor|\bd ?phil\b/,
+];
+const PLAIN_DEGREE = /^(high school|associate'?s?|bachelor'?s?|master'?s?|doctorate|doctoral)( (degree|diploma))?$/;
+
 const STRONG_LEVELS = new Set(["native", "fluent", "professional"]);
 const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6, legend, [role=heading]";
 const HISTORY_ATTR = /\bwork ?experience\b|\bemployment\b|\bwork ?history\b|\bexperience\b/;
@@ -150,6 +160,7 @@ const OTHER_SECTION = /\beducation\b|\bschool\b|\bdegrees?\b|\breferences?\b/;
 const processed = new WeakSet();
 const ours = new WeakMap();
 const answers = new Map();
+const menuChoices = new WeakMap();
 
 function answerKey(el, group) {
   return group ? group[0] : el;
@@ -410,7 +421,7 @@ function buildPlan(profile) {
   if (!wanted.history && !wanted.languages) return plan;
   const headings = [...document.querySelectorAll(HEADING_SELECTOR)];
   const entries = { history: [], languages: [] };
-  for (const el of document.querySelectorAll(`${FIELD_SELECTOR}, input[type=checkbox]`)) {
+  for (const el of document.querySelectorAll(`${FIELD_SELECTOR}, ${MENU_SELECTOR}, input[type=checkbox]`)) {
     if (el.type === "radio" || el.type === "file" || el.disabled || !isVisible(el) || isMenuShadow(el)) continue;
     const section = sectionOf(el, headings);
     if (!section || !wanted[section]) continue;
@@ -427,7 +438,7 @@ function buildPlan(profile) {
 function choicesOf(el, group) {
   if (group) return group.map((radio) => ({ text: radioLabel(radio), value: radio.value }));
   if (el.tagName === "SELECT") return [...el.options].map((option) => ({ text: option.text, value: option.value }));
-  return null;
+  return menuChoices.get(el) ?? null;
 }
 
 function pickLevel(choices, level) {
@@ -450,8 +461,8 @@ function levelValue(el, group, level) {
 function monthChoice(el, month) {
   const number = Number(month);
   if (!number) return "";
-  if (el.tagName !== "SELECT") return month;
   const choices = choicesOf(el, null);
+  if (!choices) return month;
   const hit =
     pickOption(choices, MONTH_NAMES[number - 1]) ??
     choices.find((choice) => Number(normalize(choice.text)) === number || Number(choice.value) === number);
@@ -471,7 +482,7 @@ function plannedValue(el, entry, profile) {
     const item = languages[entry.index];
     if (entry.role === "language") {
       const plural = /\blanguages\b|\bwhat language|\bwhich language/.test(entry.info.joined);
-      if (el.tagName !== "SELECT" && (plural || el.tagName === "TEXTAREA")) return languageList(languages);
+      if (el.tagName !== "SELECT" && !isMenu(el) && (plural || el.tagName === "TEXTAREA")) return languageList(languages);
       return item?.language ?? null;
     }
     if (entry.role === "level") return item ? levelValue(el, null, item.level) : null;
@@ -863,11 +874,32 @@ async function closeMenu(el, before) {
   if (isOpen()) pressKey(el, "Escape");
 }
 
-async function fillMenu(el, value, correct) {
+function pickDegree(choices, value) {
+  const group = DEGREE_GROUPS.find((pattern) => pattern.test(normalize(value)));
+  if (!group) return null;
+  const hits = choices.filter((choice) => group.test(normalize(choice.text)));
+  return hits.length === 1 ? hits[0] : hits.find((choice) => PLAIN_DEGREE.test(normalize(choice.text))) ?? null;
+}
+
+function pickFromMenu(el, choices, key, decide) {
+  const known = menuChoices.get(el);
+  menuChoices.set(el, choices.map(({ text, value }) => ({ text, value })));
+  const value = decide();
+  if (known) menuChoices.set(el, known);
+  else menuChoices.delete(el);
+  if (!value) return null;
+  return pickOption(choices, value) ?? (key === "degree" ? pickDegree(choices, value) : null);
+}
+
+async function fillMenu(el, key, decide, correct) {
   const current = menuDisplay(el);
   const owned = Boolean(current) && ours.get(el) !== current;
   if (owned && !correct) return "skip";
-  if (current && pickOption([{ text: current, value: current }], value)) return "same";
+  if (current) {
+    const known = menuChoices.get(el) ?? [];
+    const choices = known.some((choice) => choice.text === current) ? known : [{ text: current, value: current }];
+    if (pickFromMenu(el, choices, key, decide)?.text === current) return "same";
+  }
 
   const before = new Set(shownLists());
   if (el.getAttribute("aria-expanded") !== "true") press(el);
@@ -875,9 +907,12 @@ async function fillMenu(el, value, correct) {
     const found = menuOptions(el, before);
     return found.length ? found : null;
   }, 1500);
-  const choice = options && pickOption(optionChoices(options), value);
-  if (!choice) {
+  const choices = options && optionChoices(options);
+  const choice = choices && pickFromMenu(el, choices, key, decide);
+  if (choices) menuChoices.set(el, choices.map(({ text, value }) => ({ text, value })));
+  if (!choice || choice.text === current) {
     await closeMenu(el, before);
+    if (choice) return "same";
     return owned ? "skip" : "miss";
   }
   press(choice.node);
@@ -1012,12 +1047,12 @@ function attachFile(el, resume) {
   }
 }
 
-function apply(el, group, { key, value }, manual) {
+function apply(el, group, { key, value }, manual, decide) {
   const correct = manual && !NOT_CORRECTABLE.has(key);
   if (el.type === "file") return attachFile(el, value);
   if (group) return fillRadio(group, value, correct);
   if (el.tagName === "SELECT") return fillSelect(el, value, correct);
-  if (isMenu(el)) return MENU_KEYS.has(key) ? fillMenu(el, value, correct) : "none";
+  if (isMenu(el)) return MENU_KEYS.has(key) ? fillMenu(el, key, decide, correct) : "none";
   if (isPicker(el)) return fillPicker(el, value, correct);
   return fillText(el, value, key, correct);
 }
@@ -1382,8 +1417,10 @@ async function fillPage(manual, profileId) {
     const previous = currentDisplay(el, group);
     let outcome = "none";
     if (match?.blank) outcome = keepBlank(el, group, manual);
-    else if (match?.value) outcome = await apply(el, group, match, manual);
-    else if (manual && clearOwned(el, group)) outcome = "cleared";
+    else if (match?.value) {
+      const decide = () => resolve(el, info, profile, plan, group)?.value;
+      outcome = await apply(el, group, match, manual, decide);
+    } else if (manual && clearOwned(el, group)) outcome = "cleared";
     const target = markTarget(el, group);
 
     if (outcome === "cleared" || outcome === "filled") unmarkCorrected(target);
@@ -1400,6 +1437,7 @@ async function fillPage(manual, profileId) {
       target.setAttribute("data-ra-was", previous);
       target.setAttribute("title", `Resume Autofill changed this from: ${previous}`);
     } else if (outcome === "same") {
+      if (isMenu(el)) processed.add(el);
       target.classList.remove("ra-check");
       target.classList.add("ra-filled");
     } else if (outcome === "filled") {
@@ -1428,7 +1466,9 @@ async function fillPage(manual, profileId) {
   }
 
   plan = buildPlan(profile);
-  for (const el of document.querySelectorAll(FIELD_SELECTOR)) await visit(el);
+  for (const el of document.querySelectorAll(`${FIELD_SELECTOR}, ${MENU_SELECTOR}`)) {
+    if (!seenMenus.has(el.id || el)) await visit(el);
+  }
 
   for (const [box, entry] of plan) {
     if (box.type !== "checkbox" || box.disabled || !isVisible(box)) continue;

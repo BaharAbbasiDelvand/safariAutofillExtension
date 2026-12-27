@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Applications preview</title>
+</head>
+<body>
+  <script type="module">
+    const day = (count) => new Date(Date.now() - count * 86400000).toISOString();
+    const application = (id, company, role, status, days, extra = {}) => ({
+      id,
+      company,
+      role,
+      url: `https://example.com/jobs/${id}`,
+      profileId: "tech",
+      profileName: "Tech",
+      status,
+      notes: "",
+      firstFilledAt: day(days),
+      lastFilledAt: day(days),
+      appliedAt: status === "filled" ? null : day(days),
+      statusAt: status === "filled" ? null : day(days),
+      site: "Greenhouse",
+      fill: { answered: 18, needsYou: 2, kept: 17, changed: 1 },
+      ...extra,
+    });
+    const data = {
+      profiles: [
+        { id: "tech", name: "Tech", color: "#dcccff", fields: {} },
+        { id: "data", name: "Data", color: "#c8efd4", fields: {} },
+      ],
+      applications: [
+        application("acme", "Acme", "Frontend Developer", "filled", 1),
+        application("birch", "Birch Labs", "Software Engineer", "applied", 4),
+        application("cedar", "Cedar", "Web Developer", "applied", 15),
+        application("delta", "Delta Health", "Data Analyst", "applied", 24, { profileId: "data", profileName: "Data", site: "Lever" }),
+        application("elm", "Elm Studio", "Product Engineer", "interviewing", 20, {
+          statusAt: day(2),
+          notes: "Phone screen went well\nNext: technical interview, Tuesday 2pm\nAsk about team size and remote days",
+        }),
+        application("fern", "Fern", "UI Engineer", "offer", 35, { statusAt: day(1) }),
+        application("grove", "Grove", "Developer", "rejected", 30, { statusAt: day(6) }),
+      ],
+    };
+
+    const listeners = [];
+    window.previewData = data;
+    window.browser = {
+      runtime: {},
+      storage: {
+        local: {
+          get: async (keys) =>
+            structuredClone(Object.fromEntries([keys].flat().filter((key) => key in data).map((key) => [key, data[key]]))),
+          set: async (items) => {
+            Object.assign(data, structuredClone(items));
+            const changes = Object.fromEntries(Object.keys(items).map((key) => [key, { newValue: items[key] }]));
+            listeners.forEach((listener) => listener(changes, "local"));
+          },
+          remove: async (keys) => [keys].flat().forEach((key) => delete data[key]),
+        },
+        onChanged: { addListener: (listener) => listeners.push(listener) },
+      },
+    };
+
+    const response = await fetch("../extension/applications.html", { cache: "reload" });
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const files = [...page.querySelectorAll("script[src], link[href]")].map((node) => node.getAttribute("src") ?? node.getAttribute("href"));
+    await Promise.all(files.map((file) => fetch(`../extension/${file}`, { cache: "reload" })));
+
+    const base = document.createElement("base");
+    base.href = "../extension/";
+    document.head.append(base, ...page.querySelectorAll("link"));
+    const scripts = [...page.querySelectorAll("script")].map((node) => node.getAttribute("src"));
+    page.querySelectorAll("script").forEach((node) => node.remove());
+    document.body.replaceChildren(...page.body.childNodes);
+    for (const src of scripts) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.body.append(script);
+      });
+    }
+  </script>
+</body>
+</html>

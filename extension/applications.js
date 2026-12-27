@@ -23,6 +23,8 @@ let restoreChecked = false;
 let filter = "all";
 let renderPending = false;
 let showAllNudges = false;
+let rendered = false;
+const openNotes = new Set();
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -156,8 +158,82 @@ function inlineInput(item, field, placeholder, extraClass = "") {
     const changes = { [field]: value, editedAt: new Date().toISOString() };
     Object.assign(item, changes);
     updateApplication(item.id, changes);
+    renderNudges(shownItems());
   });
   return input;
+}
+
+function grow(area) {
+  area.style.height = "auto";
+  area.style.height = `${area.scrollHeight + 2}px`;
+}
+
+function toggleNote(item, open) {
+  if (open) openNotes.add(item.id);
+  else openNotes.delete(item.id);
+  render();
+  const target = [...groupsEl.querySelectorAll(open ? ".note-input" : ".note-preview")].find((node) => node.dataset.id === item.id);
+  target?.focus();
+  if (open) target?.setSelectionRange(target.value.length, target.value.length);
+}
+
+function notesCell(item) {
+  const open = openNotes.has(item.id);
+  const text = (item.notes ?? "").trim();
+  const button = el("button", {
+    type: "button",
+    class: text && !open ? "note-preview" : "note-preview blank",
+    "data-id": item.id,
+    "aria-expanded": String(open),
+    "aria-label": `${text ? "Edit" : "Add"} note for ${item.company || "application"}`,
+  }, [el("span", { text: open ? "Editing below" : text || "Add a note" })]);
+  button.addEventListener("click", () => toggleNote(item, !open));
+  return el("td", { class: "notes" }, [button]);
+}
+
+function noteRow(item) {
+  const area = el("textarea", {
+    class: "inline note-input",
+    rows: "3",
+    "data-id": item.id,
+    placeholder: "Interview dates, recruiter names, what you talked about…",
+    "aria-label": `Note for ${item.company || "application"}`,
+  });
+  area.value = item.notes ?? "";
+  let timer = null;
+  const save = () => {
+    clearTimeout(timer);
+    if (area.value === (item.notes ?? "")) return;
+    const changes = { notes: area.value, editedAt: new Date().toISOString() };
+    Object.assign(item, changes);
+    updateApplication(item.id, changes);
+  };
+  const close = () => {
+    save();
+    toggleNote(item, false);
+  };
+  area.addEventListener("input", () => {
+    grow(area);
+    clearTimeout(timer);
+    timer = setTimeout(save, 500);
+  });
+  area.addEventListener("change", save);
+  area.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" && !(event.key === "Enter" && (event.metaKey || event.ctrlKey))) return;
+    event.preventDefault();
+    close();
+  });
+  const done = el("button", { type: "button", class: "note-done", text: "Done" });
+  done.addEventListener("mousedown", (event) => event.preventDefault());
+  done.addEventListener("click", close);
+  return el("tr", { class: "note-row" }, [
+    el("td", { colspan: "7" }, [
+      el("div", { class: "note-box" }, [
+        area,
+        el("div", { class: "note-foot" }, [el("span", { text: "Saves as you type" }), done]),
+      ]),
+    ]),
+  ]);
 }
 
 async function deleteApplication(item) {
@@ -188,11 +264,11 @@ function row(item) {
   }
   const remove = el("button", { type: "button", class: "icon", title: "Remove", "aria-label": `Remove ${item.company || "application"}`, text: "×" });
   remove.addEventListener("click", () => deleteApplication(item));
-  return el("tr", {}, [
+  return el("tr", openNotes.has(item.id) ? { class: "note-open" } : {}, [
     el("td", { class: "company" }, [companyCell]),
     el("td", {}, [inlineInput(item, "role", "Role")]),
     statusCell(item),
-    el("td", { class: "notes" }, [inlineInput(item, "notes", "Add a note")]),
+    notesCell(item),
     fillCell(item),
     el("td", { class: "date", text: formatDate(item.lastFilledAt) }),
     el("td", { class: "actions" }, [remove]),
@@ -384,7 +460,7 @@ function groupSection(group) {
           ].map(([heading, className]) => el("th", { class: className, text: heading })),
         ),
       ]),
-      el("tbody", {}, group.items.map(row)),
+      el("tbody", {}, group.items.flatMap((item) => (openNotes.has(item.id) ? [row(item), noteRow(item)] : [row(item)]))),
     ])]),
   ]);
 }
@@ -404,7 +480,14 @@ function chip(key, label, count, color) {
   return button;
 }
 
+function shownItems() {
+  return buildGroups()
+    .filter((group) => filter === "all" || group.key === filter)
+    .flatMap((group) => group.items);
+}
+
 function render() {
+  rendered = true;
   const groups = buildGroups();
   const total = groups.reduce((sum, group) => sum + group.items.length, 0);
   if (filter !== "all" && !groups.some((group) => group.key === filter)) filter = "all";
@@ -420,6 +503,7 @@ function render() {
   renderNudges(items);
   renderStats(items);
   groupsEl.replaceChildren(...shown.map(groupSection));
+  groupsEl.querySelectorAll(".note-input").forEach(grow);
 }
 
 function isEditing() {
@@ -443,8 +527,13 @@ async function load() {
       const sync = globalThis.raSync?.syncNow();
       if (sync) await Promise.race([sync, new Promise((resolve) => setTimeout(resolve, 4000))]);
     }
-    state = await api.storage.local.get(["applications", "profiles"]);
+    const saved = await api.storage.local.get(["applications", "profiles"]);
     clearTimeout(slow);
+    if (rendered && !renderPending && JSON.stringify(saved) === JSON.stringify(state)) {
+      loadStatus.hidden = true;
+      return;
+    }
+    state = saved;
     if (isEditing()) {
       renderPending = true;
       return;

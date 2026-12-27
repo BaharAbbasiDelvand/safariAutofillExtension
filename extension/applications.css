@@ -367,3 +367,79 @@ a.nudge-company:hover { text-decoration: underline; }
 .nudge-actions button:hover { filter: brightness(0.97); }
 .nudge-more { margin-top: 10px; padding-left: 4px; background: transparent; }
 .nudge-more:hover { text-decoration: underline; }
+
+.note-preview {
+  display: block;
+  width: calc(100% + 12px);
+  margin: -4px -6px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.note-preview span {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.note-preview.blank { color: var(--muted); opacity: 0.8; }
+.note-preview:hover, .note-preview[aria-expanded="true"] { border-color: var(--line); }
+
+.note-open td { border-bottom: none; }
+.note-row td { padding-top: 0; }
+
+.note-box {
+  padding: 12px;
+  background: linear-gradient(135deg, #fbd9e2, #e4d8f8);
+  border-radius: 14px;
+}
+
+.inline.note-input {
+  display: block;
+  min-height: 84px;
+  max-height: 420px;
+  margin: 0;
+  padding: 10px 12px;
+  line-height: 1.5;
+  color: #3a3340;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  resize: none;
+}
+
+.inline.note-input:focus { background: #ffffff; border-color: #d9a9c4; }
+.inline.note-input::placeholder { color: #75687e; opacity: 1; }
+
+.note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-left: 4px;
+  font-size: 12px;
+  color: #62566a;
+}
+
+.note-done {
+  padding: 6px 16px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #3a3340;
+  background: #ffffff;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.note-done:hover { filter: brightness(0.97); }

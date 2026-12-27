@@ -104,10 +104,24 @@ document.getElementById("edit").addEventListener("click", () => {
   window.close();
 });
 
+function renderCounts(applications) {
+  const total = Array.isArray(applications) ? applications.length : 0;
+  const due = globalThis.raFollowUps.due(applications).length;
+  const button = document.getElementById("applications");
+  document.getElementById("app-count").textContent = total && !due ? String(total) : "";
+  document.getElementById("due-count").textContent = due ? `${due > 99 ? "99+" : due} due` : "";
+  if (due) {
+    button.title = `${due} of ${total} to follow up`;
+    button.setAttribute("aria-label", `Applications, ${total} total, ${due} to follow up`);
+  } else {
+    button.removeAttribute("title");
+    button.removeAttribute("aria-label");
+  }
+}
+
 async function load() {
   const data = await api.storage.local.get(["profiles", "activeProfileId", "profile", "settings", "applications"]);
-  const appCount = Array.isArray(data.applications) ? data.applications.length : 0;
-  document.getElementById("app-count").textContent = appCount ? String(appCount) : "";
+  renderCounts(data.applications);
   profiles = Array.isArray(data.profiles) ? data.profiles : data.profile ? [{ ...data.profile, id: "legacy", name: "Default" }] : [];
   activeProfileId = profiles.some((profile) => profile.id === data.activeProfileId)
     ? data.activeProfileId

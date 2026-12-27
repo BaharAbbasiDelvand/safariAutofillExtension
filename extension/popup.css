@@ -268,6 +268,19 @@ button {
 
 .chip .count { background: var(--bg); }
 
+.due {
+  padding: 0 7px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  color: #3a3340;
+  background: linear-gradient(135deg, #ffb3c9, #d9c8f5);
+  border-radius: 999px;
+}
+
+.due:empty { display: none; }
+
 .switch-row {
   display: flex;
   align-items: center;

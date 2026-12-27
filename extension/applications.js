@@ -9,6 +9,7 @@ const followUps = globalThis.raFollowUps;
 const NUDGES_SHOWN = 4;
 
 const FALLBACK_COLOR = "#e8e1ea";
+const AVATAR_COLORS = ["#f9c6d3", "#dcccff", "#c6e2ff", "#c8efd4", "#ffd8b8", "#fff1b0", "#f3c9f0"];
 
 const STATUSES = [
   { value: "filled", label: "Filled", color: "#ece7ee" },
@@ -138,29 +139,39 @@ function statusSelect(item) {
   return select;
 }
 
-function inlineInput(item, field, placeholder, extraClass = "") {
-  const input = el("input", {
-    type: "text",
-    class: `inline ${extraClass}`.trim(),
+function inlineField(item, field, placeholder, extraClass) {
+  const area = el("textarea", {
+    rows: "1",
+    class: `inline field ${extraClass}`,
     placeholder,
+    spellcheck: "false",
     "aria-label": `${placeholder} for ${item.company || "application"}`,
   });
-  input.value = item[field] ?? "";
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") input.blur();
+  area.value = item[field] ?? "";
+  area.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      area.blur();
+    }
     if (event.key === "Escape") {
-      input.value = item[field] ?? "";
-      input.blur();
+      area.value = item[field] ?? "";
+      area.blur();
     }
   });
-  input.addEventListener("change", () => {
-    const value = input.value.trim();
+  area.addEventListener("input", () => grow(area));
+  area.addEventListener("blur", () => {
+    const value = area.value.replace(/\s+/g, " ").trim();
+    area.value = value;
+    grow(area);
+    if (value === (item[field] ?? "")) return;
     const changes = { [field]: value, editedAt: new Date().toISOString() };
     Object.assign(item, changes);
     updateApplication(item.id, changes);
+    if (field === "company") area.closest(".card")?.querySelector(".avatar")?.replaceWith(avatar(item));
     renderNudges(shownItems());
   });
-  return input;
+  return area;
 }
 
 function grow(area) {
@@ -177,21 +188,19 @@ function toggleNote(item, open) {
   if (open) target?.setSelectionRange(target.value.length, target.value.length);
 }
 
-function notesCell(item) {
-  const open = openNotes.has(item.id);
+function notePreview(item) {
   const text = (item.notes ?? "").trim();
   const button = el("button", {
     type: "button",
-    class: text && !open ? "note-preview" : "note-preview blank",
+    class: text ? "note-preview" : "note-preview blank",
     "data-id": item.id,
-    "aria-expanded": String(open),
     "aria-label": `${text ? "Edit" : "Add"} note for ${item.company || "application"}`,
-  }, [el("span", { text: open ? "Editing below" : text || "Add a note" })]);
-  button.addEventListener("click", () => toggleNote(item, !open));
-  return el("td", { class: "notes" }, [button]);
+  }, [el("span", { text: text || "+ Add a note" })]);
+  button.addEventListener("click", () => toggleNote(item, true));
+  return button;
 }
 
-function noteRow(item) {
+function noteEditor(item) {
   const area = el("textarea", {
     class: "inline note-input",
     rows: "3",
@@ -226,13 +235,9 @@ function noteRow(item) {
   const done = el("button", { type: "button", class: "note-done", text: "Done" });
   done.addEventListener("mousedown", (event) => event.preventDefault());
   done.addEventListener("click", close);
-  return el("tr", { class: "note-row" }, [
-    el("td", { colspan: "7" }, [
-      el("div", { class: "note-box" }, [
-        area,
-        el("div", { class: "note-foot" }, [el("span", { text: "Saves as you type" }), done]),
-      ]),
-    ]),
+  return el("div", { class: "note-box" }, [
+    area,
+    el("div", { class: "note-foot" }, [el("span", { text: "Saves as you type" }), done]),
   ]);
 }
 
@@ -243,35 +248,51 @@ async function deleteApplication(item) {
   await api.storage.local.set({ applications: list });
 }
 
-function statusCell(item) {
-  const cell = el("td", { class: "status-cell" }, [statusSelect(item)]);
+function statusBlock(item) {
+  const block = el("div", { class: "card-status" }, [statusSelect(item)]);
   const date = statusDate(item);
-  if (date) cell.append(el("span", { class: "since", text: ago(date), title: formatDate(date) }));
+  if (date) block.append(el("span", { class: "since", text: ago(date), title: formatDate(date) }));
   const contact = followUps.lastContact(item);
   if (item.status === "applied" && contact !== date) {
-    cell.append(el("span", { class: "since", text: `Followed up ${ago(contact)}`, title: formatDate(contact) }));
+    block.append(el("span", { class: "since", text: `Followed up ${ago(contact)}`, title: formatDate(contact) }));
   }
-  return cell;
+  return block;
 }
 
-function row(item) {
+function avatar(item) {
+  const name = (item.company ?? "").trim();
+  const letter = name.match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? "♡";
+  const total = [...name.toLowerCase()].reduce((sum, character) => sum + character.codePointAt(0), 0);
+  const node = el("span", { class: "avatar", "aria-hidden": "true", text: letter });
+  node.style.setProperty("--c", AVATAR_COLORS[total % AVATAR_COLORS.length]);
+  return node;
+}
+
+function card(item) {
   const href = safeUrl(item.url);
-  const companyCell = el("div", { class: "company-cell" }, [inlineInput(item, "company", "Company", "strong")]);
+  const actions = el("div", { class: "card-actions" });
   if (href) {
-    companyCell.append(
-      el("a", { class: "icon", href, target: "_blank", rel: "noopener", title: "Open application", "aria-label": "Open application", text: "↗" }),
+    actions.append(
+      el("a", { class: "icon", href, target: "_blank", rel: "noopener", title: "Open application", "aria-label": `Open ${item.company || "application"}`, text: "↗" }),
     );
   }
   const remove = el("button", { type: "button", class: "icon", title: "Remove", "aria-label": `Remove ${item.company || "application"}`, text: "×" });
   remove.addEventListener("click", () => deleteApplication(item));
-  return el("tr", openNotes.has(item.id) ? { class: "note-open" } : {}, [
-    el("td", { class: "company" }, [companyCell]),
-    el("td", {}, [inlineInput(item, "role", "Role")]),
-    statusCell(item),
-    notesCell(item),
-    fillCell(item),
-    el("td", { class: "date", text: formatDate(item.lastFilledAt) }),
-    el("td", { class: "actions" }, [remove]),
+  actions.append(remove);
+  const open = openNotes.has(item.id);
+  const hasNote = Boolean((item.notes ?? "").trim());
+  const meta = cardMeta(item);
+  if (!open && !hasNote) meta.append(notePreview(item));
+  return el("li", { class: "card" }, [
+    avatar(item),
+    el("div", { class: "card-main" }, [
+      inlineField(item, "company", "Company", "strong"),
+      inlineField(item, "role", "Role", "role"),
+      meta,
+    ]),
+    statusBlock(item),
+    actions,
+    ...(open || hasNote ? [el("div", { class: "card-note" }, [open ? noteEditor(item) : notePreview(item)])] : []),
   ]);
 }
 
@@ -297,18 +318,16 @@ function percent(part, whole) {
   return whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—";
 }
 
-function fillCell(item) {
-  if (!hasFill(item)) return el("td", { class: "fill muted", text: "—", title: "Filled before stats were recorded" });
-  const { answered, needsYou } = item.fill;
-  const parts = [`${answered} filled`];
-  if (needsYou) parts.push(`${needsYou} for you`);
-  const cell = el("td", { class: "fill" }, [el("span", { text: percent(answered, answered + needsYou) })]);
-  if (hasReview(item) && item.fill.changed) {
-    cell.append(el("span", { class: "edited", text: `${item.fill.changed} edited` }));
-    parts.push(`${item.fill.changed} edited before submitting`);
+function cardMeta(item) {
+  const parts = [el("span", { text: `Filled ${formatDate(item.lastFilledAt)}` })];
+  if (hasFill(item)) {
+    const { answered, needsYou, changed } = item.fill;
+    const details = [`${answered} filled`];
+    if (needsYou) details.push(`${needsYou} for you`);
+    parts.push(el("span", { text: `${percent(answered, answered + needsYou)} of fields done`, title: details.join(" · ") }));
+    if (hasReview(item) && changed) parts.push(el("span", { text: `${changed} edited`, title: "Answers you changed before submitting" }));
   }
-  cell.title = parts.join(" · ");
-  return cell;
+  return el("div", { class: "card-meta" }, parts);
 }
 
 function tile(value, label, detail) {
@@ -444,24 +463,7 @@ function groupSection(group) {
   dot.style.setProperty("--c", group.color);
   return el("section", { class: "group" }, [
     el("h2", {}, [dot, group.name, el("span", { class: "summary", text: summaryText(group.items) })]),
-    el("div", { class: "table-wrap" }, [el("table", {}, [
-      el("thead", {}, [
-        el(
-          "tr",
-          {},
-          [
-            ["Company", "company"],
-            ["Role", "role"],
-            ["Status", "status-cell"],
-            ["Notes", "notes"],
-            ["Fields", "fill"],
-            ["Filled", "date"],
-            ["", "actions"],
-          ].map(([heading, className]) => el("th", { class: className, text: heading })),
-        ),
-      ]),
-      el("tbody", {}, group.items.flatMap((item) => (openNotes.has(item.id) ? [row(item), noteRow(item)] : [row(item)]))),
-    ])]),
+    el("ul", { class: "cards" }, group.items.map(card)),
   ]);
 }
 
@@ -503,8 +505,15 @@ function render() {
   renderNudges(items);
   renderStats(items);
   groupsEl.replaceChildren(...shown.map(groupSection));
-  groupsEl.querySelectorAll(".note-input").forEach(grow);
+  groupsEl.querySelectorAll("textarea").forEach(grow);
 }
+
+function growAll() {
+  groupsEl.querySelectorAll("textarea").forEach(grow);
+}
+
+window.addEventListener("resize", growAll);
+document.fonts?.ready.then(growAll);
 
 function isEditing() {
   return document.activeElement?.classList?.contains("inline") ?? false;

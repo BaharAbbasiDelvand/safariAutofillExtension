@@ -527,6 +527,15 @@ function showProblem(message) {
   loadStatus.textContent = message;
 }
 
+async function repairTitles() {
+  const { applications } = await api.storage.local.get("applications");
+  if (!Array.isArray(applications)) return;
+  const repaired = applications.map(globalThis.raJobTitle.repair);
+  if (repaired.some((item, index) => item !== applications[index])) {
+    await api.storage.local.set({ applications: repaired });
+  }
+}
+
 async function load() {
   const slow = setTimeout(() => showProblem("Still waiting for Safari to hand over your saved applications…"), 3000);
   try {
@@ -536,6 +545,7 @@ async function load() {
       const sync = globalThis.raSync?.syncNow();
       if (sync) await Promise.race([sync, new Promise((resolve) => setTimeout(resolve, 4000))]);
     }
+    await repairTitles();
     const saved = await api.storage.local.get(["applications", "profiles"]);
     clearTimeout(slow);
     if (rendered && !renderPending && JSON.stringify(saved) === JSON.stringify(state)) {

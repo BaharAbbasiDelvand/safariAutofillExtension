@@ -32,6 +32,7 @@
       ],
       applications: [
         application("acme", "Acme", "Apply now | Frontend Developer (TypeScript, React) – Remote within Canada", "filled", 1),
+        application("hazel", "Hazel", "Sign Up – Hazel Job Board", "filled", 3),
         application("birch", "Birch Labs International Talent Management", "Software Engineer", "applied", 4),
         application("cedar", "Cedar", "Web Developer", "applied", 15),
         application("delta", "Delta Health", "Data Analyst", "applied", 24, { profileId: "data", profileName: "Data", site: "Lever" }),
@@ -66,7 +67,7 @@
     const response = await fetch("../extension/applications.html", { cache: "reload" });
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
     const files = [...page.querySelectorAll("script[src], link[href]")].map((node) => node.getAttribute("src") ?? node.getAttribute("href"));
-    await Promise.all(files.map((file) => fetch(`../extension/${file}`, { cache: "reload" })));
+    for (const file of files) await fetch(`../extension/${file}`, { cache: "reload" });
 
     const base = document.createElement("base");
     base.href = "../extension/";

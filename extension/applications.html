@@ -25,6 +25,11 @@
     <p id="empty" class="empty" hidden>Nothing yet. Fill an application and it'll show up here.</p>
     <section id="nudges" class="nudges" hidden aria-label="Time to follow up"></section>
     <section id="stats" class="stats" hidden aria-label="How well filling works"></section>
+    <div id="toolbar" class="toolbar" hidden>
+      <input type="search" id="search" class="search" placeholder="Search company, role or notes" aria-label="Search applications" autocomplete="off" spellcheck="false">
+      <div id="statuses" class="statuses" role="group" aria-label="Filter by status"></div>
+    </div>
+    <p id="found" class="visually-hidden" role="status"></p>
     <div id="groups"></div>
   </main>
   <script src="config.js"></script>
@@ -33,6 +38,7 @@
   <script src="sync.js"></script>
   <script src="followups.js"></script>
   <script src="job-title.js"></script>
+  <script src="search.js"></script>
   <script src="applications.js"></script>
 </body>
 </html>

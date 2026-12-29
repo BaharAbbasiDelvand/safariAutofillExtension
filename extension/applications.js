@@ -5,6 +5,10 @@ const filtersEl = document.getElementById("filters");
 const empty = document.getElementById("empty");
 const statsEl = document.getElementById("stats");
 const nudgesEl = document.getElementById("nudges");
+const toolbarEl = document.getElementById("toolbar");
+const searchEl = document.getElementById("search");
+const statusesEl = document.getElementById("statuses");
+const foundEl = document.getElementById("found");
 const followUps = globalThis.raFollowUps;
 const NUDGES_SHOWN = 4;
 
@@ -22,6 +26,7 @@ const STATUSES = [
 let state = { applications: [], profiles: [] };
 let restoreChecked = false;
 let filter = "all";
+let statusFilter = "all";
 let renderPending = false;
 let showAllNudges = false;
 let rendered = false;
@@ -169,7 +174,7 @@ function inlineField(item, field, placeholder, extraClass) {
     Object.assign(item, changes);
     updateApplication(item.id, changes);
     if (field === "company") area.closest(".card")?.querySelector(".avatar")?.replaceWith(avatar(item));
-    renderNudges(shownItems());
+    renderNudges(profileGroups().flatMap((group) => group.items));
   });
   return area;
 }
@@ -467,8 +472,8 @@ function groupSection(group) {
   ]);
 }
 
-function chip(key, label, count, color) {
-  const button = el("button", { type: "button", class: "chip", "aria-pressed": String(filter === key) });
+function chip({ label, count, color, pressed, choose }) {
+  const button = el("button", { type: "button", class: "chip", "aria-pressed": String(pressed) });
   if (color) {
     button.style.setProperty("--c", color);
     const dot = el("span", { class: "dot" });
@@ -476,16 +481,70 @@ function chip(key, label, count, color) {
   }
   button.append(label, el("span", { class: "n", text: String(count) }));
   button.addEventListener("click", () => {
-    filter = key;
+    const row = button.parentElement;
+    choose();
     render();
+    [...row.children].find((node) => node.getAttribute("aria-pressed") === "true")?.focus();
   });
   return button;
 }
 
-function shownItems() {
-  return buildGroups()
-    .filter((group) => filter === "all" || group.key === filter)
-    .flatMap((group) => group.items);
+function profileChip(key, label, count, color) {
+  return chip({ label, count, color, pressed: filter === key, choose: () => (filter = key) });
+}
+
+function statusChip(key, label, count, color) {
+  return chip({ label, count, color, pressed: statusFilter === key, choose: () => (statusFilter = key) });
+}
+
+function profileGroups() {
+  return buildGroups().filter((group) => filter === "all" || group.key === filter);
+}
+
+function isNarrowed() {
+  return statusFilter !== "all" || searchEl.value.trim() !== "";
+}
+
+function shownGroups() {
+  return profileGroups()
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => (statusFilter === "all" || statusOf(item).value === statusFilter) && globalThis.raSearch.matches(item, searchEl.value),
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+function noMatches() {
+  const clear = el("button", { type: "button", class: "export", text: "Show all applications" });
+  clear.addEventListener("click", () => {
+    searchEl.value = "";
+    statusFilter = "all";
+    render();
+    searchEl.focus();
+  });
+  return el("div", { class: "empty no-matches" }, [el("p", { text: "No applications match." }), clear]);
+}
+
+function renderList() {
+  const all = profileGroups().flatMap((group) => group.items);
+  const found = all.filter((item) => globalThis.raSearch.matches(item, searchEl.value));
+  const count = (items, status) => items.filter((item) => statusOf(item) === status).length;
+  toolbarEl.hidden = all.length === 0;
+  statusesEl.replaceChildren(
+    statusChip("all", "All", found.length),
+    ...STATUSES.filter((status) => status.value === statusFilter || count(all, status) > 0).map((status) =>
+      statusChip(status.value, status.label, count(found, status), status.color),
+    ),
+  );
+
+  const groups = shownGroups();
+  const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+  foundEl.textContent = isNarrowed() ? `${total} application${total === 1 ? "" : "s"} shown` : "";
+  groupsEl.classList.toggle("narrowed", isNarrowed());
+  groupsEl.replaceChildren(...(all.length > 0 && total === 0 ? [noMatches()] : groups.map(groupSection)));
+  growAll();
 }
 
 function render() {
@@ -497,20 +556,26 @@ function render() {
   empty.hidden = total > 0;
   filtersEl.hidden = groups.length < 2;
   filtersEl.replaceChildren(
-    chip("all", "All", total),
-    ...groups.map((group) => chip(group.key, group.name, group.items.length, group.color)),
+    profileChip("all", "All", total),
+    ...groups.map((group) => profileChip(group.key, group.name, group.items.length, group.color)),
   );
-  const shown = groups.filter((group) => filter === "all" || group.key === filter);
-  const items = shown.flatMap((group) => group.items);
+  const items = profileGroups().flatMap((group) => group.items);
   renderNudges(items);
   renderStats(items);
-  groupsEl.replaceChildren(...shown.map(groupSection));
-  groupsEl.querySelectorAll("textarea").forEach(grow);
+  renderList();
 }
 
 function growAll() {
   groupsEl.querySelectorAll("textarea").forEach(grow);
 }
+
+searchEl.addEventListener("input", renderList);
+searchEl.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.isComposing || !searchEl.value) return;
+  event.preventDefault();
+  searchEl.value = "";
+  renderList();
+});
 
 window.addEventListener("resize", growAll);
 document.fonts?.ready.then(growAll);
@@ -578,7 +643,7 @@ function csvCell(value) {
 }
 
 function exportCsv() {
-  const groups = buildGroups().filter((group) => filter === "all" || group.key === filter);
+  const groups = shownGroups();
   const header = ["Company", "Role", "Profile", "Status", "Notes", "Site", "Fields filled", "Fields left for you", "Answers kept", "Answers edited", "First filled", "Last filled", "Applied", "Status changed", "Followed up", "Link"];
   const lines = [header.map(csvCell).join(",")];
   for (const group of groups) {

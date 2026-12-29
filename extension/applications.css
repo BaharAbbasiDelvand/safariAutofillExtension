@@ -128,8 +128,53 @@ td a:hover { text-decoration: underline; }
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 20px;
+}
+
+.search {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 9px 16px;
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  outline: none;
+  appearance: none;
+}
+
+.search::placeholder { color: var(--muted); opacity: 1; }
+
+.search:focus {
+  border-color: #e98bab;
+  box-shadow: 0 0 0 3px var(--glow);
+}
+
+.statuses { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.no-matches p { margin: 0 0 14px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#groups.narrowed { min-height: 75vh; }
+
 #groups {
   display: grid;
+  align-content: start;
   gap: 22px;
   padding-bottom: 48px;
 }

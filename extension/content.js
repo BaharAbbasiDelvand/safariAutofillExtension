@@ -1293,7 +1293,7 @@ function jobInfo() {
   }
 
   if (!company) company = cleanText(metaContent("og:site_name")) || titleCase(host.split(".").slice(-2, -1)[0] ?? host);
-  if (!role) role = heading || ogTitle || title;
+  role = globalThis.raJobTitle.pick([role, heading, ogTitle, title], company);
 
   return { company: cleanText(company), role: cleanText(role) };
 }
@@ -1361,6 +1361,7 @@ async function logApplication(profile, { applied = false, fill = null, review = 
     existing.profileName = profile.name ?? "";
     existing.lastFilledAt = now;
     existing.site = siteName();
+    if (!existing.role && !existing.editedAt) existing.role = jobInfo().role;
     if (fill) existing.fill = fill;
     if (review) existing.fill = { ...existing.fill, ...review };
     if (applied) {

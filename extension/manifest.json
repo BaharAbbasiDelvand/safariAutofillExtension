@@ -51,6 +51,7 @@
         "<all_urls>"
       ],
       "js": [
+        "job-title.js",
         "content.js"
       ],
       "all_frames": true,

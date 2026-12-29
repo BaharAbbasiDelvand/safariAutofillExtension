@@ -12,6 +12,16 @@ globalThis.raFollowUps = (() => {
     return Math.max(0, Math.round((midnight(now) - midnight(new Date(iso))) / 86400000));
   }
 
+  function ago(iso, now = new Date()) {
+    const days = daysSince(iso, now);
+    if (days === null) return "";
+    if (days === 0) return "today";
+    if (days === 1) return "yesterday";
+    if (days < 14) return `${days} days ago`;
+    if (days < 61) return `${Math.floor(days / 7)} weeks ago`;
+    return `${Math.floor(days / 30.4)} months ago`;
+  }
+
   function appliedDate(item) {
     return item.appliedAt ?? item.lastFilledAt ?? null;
   }
@@ -43,5 +53,5 @@ globalThis.raFollowUps = (() => {
     return { snoozedUntil: until.toISOString() };
   }
 
-  return { daysSince, appliedDate, lastContact, isDue, due, followedUp, snoozed };
+  return { daysSince, ago, appliedDate, lastContact, isDue, due, followedUp, snoozed };
 })();

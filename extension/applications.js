@@ -10,6 +10,7 @@ const searchEl = document.getElementById("search");
 const statusesEl = document.getElementById("statuses");
 const foundEl = document.getElementById("found");
 const followUps = globalThis.raFollowUps;
+const { ago } = followUps;
 const NUDGES_SHOWN = 4;
 
 const FALLBACK_COLOR = "#e8e1ea";
@@ -30,6 +31,7 @@ let statusFilter = "all";
 let renderPending = false;
 let showAllNudges = false;
 let rendered = false;
+let scrollToList = false;
 const openNotes = new Set();
 
 function el(tag, attrs = {}, children = []) {
@@ -46,16 +48,6 @@ function formatDate(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-function ago(iso) {
-  const days = followUps.daysSince(iso);
-  if (days === null) return "";
-  if (days === 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 14) return `${days} days ago`;
-  if (days < 61) return `${Math.floor(days / 7)} weeks ago`;
-  return `${Math.floor(days / 30.4)} months ago`;
 }
 
 function statusDate(item) {
@@ -624,6 +616,10 @@ async function load() {
     }
     render();
     loadStatus.hidden = true;
+    if (scrollToList && !toolbarEl.hidden) {
+      scrollToList = false;
+      toolbarEl.scrollIntoView();
+    }
   } catch (error) {
     clearTimeout(slow);
     showProblem(`Couldn't show your applications: ${error?.message ?? error}`);
@@ -693,4 +689,12 @@ api.storage.onChanged?.addListener((changes, area) => {
   if (area === "local" && (changes.applications || changes.profiles)) load();
 });
 
+function searchFromLink() {
+  const query = new URLSearchParams(location.hash.slice(1)).get("find");
+  if (!query) return;
+  searchEl.value = query;
+  scrollToList = true;
+}
+
+searchFromLink();
 load();

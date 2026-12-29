@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 
 require("../extension/followups.js");
 
-const { isDue, due, followedUp, snoozed, lastContact } = globalThis.raFollowUps;
+const { ago, isDue, due, followedUp, snoozed, lastContact } = globalThis.raFollowUps;
 const now = new Date(2026, 11, 25, 9);
 const day = (count, hour = 9) => new Date(2026, 11, 25 - count, hour).toISOString();
 const applied = (count, extra = {}) => ({ status: "applied", appliedAt: day(count), lastFilledAt: day(count), ...extra });
@@ -37,6 +37,11 @@ const tests = {
     const item = applied(3, { followedUpAt: day(20) });
     assert.equal(lastContact(item), item.appliedAt);
     assert.equal(isDue(item, now), false);
+  },
+  "says how long ago in words"() {
+    const words = [[0, "today"], [1, "yesterday"], [13, "13 days ago"], [14, "2 weeks ago"], [70, "2 months ago"]];
+    for (const [days, text] of words) assert.equal(ago(day(days), now), text);
+    assert.equal(ago(null, now), "");
   },
   "most recent applications come first"() {
     const list = due([applied(40), applied(5), applied(15), applied(20)], now);

@@ -1596,6 +1596,14 @@ document.addEventListener(
 
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "ra-busy" && running > 0) sendResponse(true);
+  if (message?.type === "ra-page") {
+    const embedded = window !== window.top;
+    if (embedded && !isJobSite()) return false;
+    const answer = () => sendResponse({ url: applicationUrl(), ...jobInfo() });
+    if (embedded || isJobSite() || window.frames.length === 0) answer();
+    else setTimeout(answer, 200);
+    return true;
+  }
   if (message?.type !== "ra-fill") return false;
   run(true, message.profileId).then((result) => {
     const isTop = window === window.top;

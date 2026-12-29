@@ -8,6 +8,8 @@ const FALLBACK_COLORS = ["#f9c6d3", "#c6e2ff", "#c8efd4", "#dcccff", "#ffd8b8", 
 
 let profiles = [];
 let activeProfileId = null;
+let page = null;
+let applications = [];
 
 function describe(response, name) {
   if (!response) return "No form fields found on this page.";
@@ -119,9 +121,45 @@ function renderCounts(applications) {
   }
 }
 
+const STATUS_NAMES = { interviewing: "Interviewing", offer: "Offer", rejected: "Rejected" };
+
+function renderDuplicate() {
+  const button = document.getElementById("duplicate");
+  const match = globalThis.raDuplicates.find(applications, page);
+  button.hidden = !match;
+  if (!match) return;
+  const { kind, item, more } = match;
+  const company = item.company || "this company";
+  const titles = {
+    job: "You already applied to this job",
+    company: `You've applied to ${company} before`,
+    started: `You started an application for ${company}`,
+  };
+  const date = globalThis.raFollowUps.ago(globalThis.raDuplicates.when(item));
+  const details = [item.role, date && `${kind === "started" ? "Filled" : "Applied"} ${date}`, STATUS_NAMES[item.status], more && `+${more} more`];
+  document.getElementById("duplicate-title").textContent = titles[kind];
+  document.getElementById("duplicate-detail").textContent = details.filter(Boolean).join(" · ");
+  button.dataset.find = item.company || "";
+}
+
+async function checkPage() {
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id == null) return;
+  page = await api.tabs.sendMessage(tab.id, { type: "ra-page" }).catch(() => null);
+  renderDuplicate();
+}
+
+document.getElementById("duplicate").addEventListener("click", async (event) => {
+  const query = new URLSearchParams({ find: event.currentTarget.dataset.find });
+  await api.tabs.create({ url: api.runtime.getURL(`applications.html#${query}`) });
+  window.close();
+});
+
 async function load() {
   const data = await api.storage.local.get(["profiles", "activeProfileId", "profile", "settings", "applications"]);
-  renderCounts(data.applications);
+  applications = data.applications;
+  renderCounts(applications);
+  renderDuplicate();
   profiles = Array.isArray(data.profiles) ? data.profiles : data.profile ? [{ ...data.profile, id: "legacy", name: "Default" }] : [];
   activeProfileId = profiles.some((profile) => profile.id === data.activeProfileId)
     ? data.activeProfileId
@@ -136,6 +174,7 @@ api.storage.onChanged.addListener((changes, area) => {
 });
 
 load();
+checkPage().catch(() => null);
 Promise.race([
   Promise.resolve(globalThis.raBackup?.restoreIfEmpty()).catch(() => false),
   new Promise((resolve) => setTimeout(() => resolve(false), 2500)),

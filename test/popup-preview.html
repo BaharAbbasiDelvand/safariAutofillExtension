@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Popup preview</title>
+</head>
+<body>
+  <script type="module">
+    const day = (count) => new Date(Date.now() - count * 86400000).toISOString();
+    const application = (id, company, role, status, days) => ({
+      id,
+      url: `https://example.com/jobs/${id}`,
+      company,
+      role,
+      status,
+      lastFilledAt: day(days),
+      appliedAt: status === "filled" ? null : day(days),
+    });
+    const pages = {
+      job: { url: "https://example.com/jobs/acme", company: "Acme", role: "Web Developer" },
+      company: { url: "https://example.com/jobs/new", company: "Birch Labs Inc.", role: "Data Analyst" },
+      started: { url: "https://example.com/jobs/new", company: "Cedar", role: "Data Analyst" },
+      none: { url: "https://example.com/jobs/new", company: "Elm Studio", role: "Data Analyst" },
+    };
+    const data = {
+      guest: true,
+      activeProfileId: "tech",
+      settings: { autoFill: true },
+      profiles: [
+        { id: "tech", name: "Tech", color: "#dcccff", fields: {} },
+        { id: "data", name: "Data", color: "#c8efd4", fields: {} },
+      ],
+      applications: [
+        application("acme", "Acme", "Web Developer", "applied", 5),
+        application("birch-1", "Birch Labs", "Frontend Developer (TypeScript, React)", "interviewing", 10),
+        application("birch-2", "Birch Labs", "Product Engineer", "rejected", 40),
+        application("cedar", "Cedar", "Software Engineer", "filled", 3),
+      ],
+    };
+
+    window.opened = [];
+    window.close = () => {};
+    window.browser = {
+      runtime: { getURL: (path) => path, openOptionsPage: () => {}, sendMessage: async () => null },
+      tabs: {
+        query: async () => [{ id: 1 }],
+        sendMessage: async (id, message) =>
+          message.type === "ra-page" ? pages[new URLSearchParams(location.search).get("page") ?? "company"] : null,
+        create: async ({ url }) => window.opened.push(url),
+      },
+      storage: {
+        local: {
+          get: async (keys) => Object.fromEntries([keys].flat().filter((key) => key in data).map((key) => [key, data[key]])),
+          set: async (items) => Object.assign(data, structuredClone(items)),
+          remove: async (keys) => [keys].flat().forEach((key) => delete data[key]),
+        },
+        onChanged: { addListener: () => {} },
+      },
+    };
+
+    const response = await fetch("../extension/popup.html", { cache: "reload" });
+    const popup = new DOMParser().parseFromString(await response.text(), "text/html");
+    const scripts = [...popup.querySelectorAll("script")].map((node) => node.getAttribute("src"));
+    for (const file of ["popup.css", ...scripts]) await fetch(`../extension/${file}`, { cache: "reload" });
+
+    const base = document.createElement("base");
+    base.href = "../extension/";
+    document.head.append(base, ...popup.querySelectorAll("link"));
+    popup.querySelectorAll("script").forEach((node) => node.remove());
+    document.body.replaceChildren(...popup.body.childNodes);
+    for (const src of scripts) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.body.append(script);
+      });
+    }
+  </script>
+</body>
+</html>

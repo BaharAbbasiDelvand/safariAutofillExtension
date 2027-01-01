@@ -121,25 +121,15 @@ function renderCounts(applications) {
   }
 }
 
-const STATUS_NAMES = { interviewing: "Interviewing", offer: "Offer", rejected: "Rejected" };
-
 function renderDuplicate() {
   const button = document.getElementById("duplicate");
   const match = globalThis.raDuplicates.find(applications, page);
   button.hidden = !match;
   if (!match) return;
-  const { kind, item, more } = match;
-  const company = item.company || "this company";
-  const titles = {
-    job: "You already applied to this job",
-    company: `You've applied to ${company} before`,
-    started: `You started an application for ${company}`,
-  };
-  const date = globalThis.raFollowUps.ago(globalThis.raDuplicates.when(item));
-  const details = [item.role, date && `${kind === "started" ? "Filled" : "Applied"} ${date}`, STATUS_NAMES[item.status], more && `+${more} more`];
-  document.getElementById("duplicate-title").textContent = titles[kind];
-  document.getElementById("duplicate-detail").textContent = details.filter(Boolean).join(" · ");
-  button.dataset.find = item.company || "";
+  const { title, detail } = globalThis.raDuplicates.describe(match);
+  document.getElementById("duplicate-title").textContent = title;
+  document.getElementById("duplicate-detail").textContent = detail;
+  button.dataset.find = match.item.company || "";
 }
 
 async function checkPage() {

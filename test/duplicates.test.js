@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 require("../extension/followups.js");
 require("../extension/duplicates.js");
 
-const { employer, find } = globalThis.raDuplicates;
+const { describe, employer, find } = globalThis.raDuplicates;
 const now = new Date(2026, 11, 29, 12);
 const day = (count) => new Date(2026, 11, 29 - count, 9).toISOString();
 const item = (url, company, role, status, days) => ({
@@ -56,6 +56,24 @@ const tests = {
     const board = item("https://www.linkedin.com/jobs/1", "LinkedIn", "QA", "applied", 4);
     assert.equal(find([board], { url: "https://www.linkedin.com/jobs/2", company: "LinkedIn", role: "UI" }, now), null);
     assert.equal(employer("Greenhouse"), "");
+  },
+  "one sent in the last hour is still the one you're working on"() {
+    const sent = (url, minutes) => ({ ...item(url, "Acme", "QA", "applied", 0), appliedAt: new Date(now.getTime() - minutes * 60000).toISOString() });
+    assert.equal(find([sent(page.url, 5)], page, now), null);
+    assert.equal(find([sent("https://acme.test/1", 5)], page, now), null);
+    assert.equal(find([sent(page.url, 90)], page, now).kind, "job");
+  },
+  "puts the warning into words"() {
+    const sent = item("https://acme.test/1", "Acme", "QA", "rejected", 20);
+    assert.deepEqual(describe({ kind: "company", item: sent, more: 2 }, now), {
+      title: "You've applied to Acme before",
+      detail: "QA · Applied 2 weeks ago · Rejected · +2 more",
+    });
+    const started = item("https://acme.test/1", "", "", "filled", 1);
+    assert.deepEqual(describe({ kind: "started", item: started, more: 0 }, now), {
+      title: "You started an application for this company",
+      detail: "Filled yesterday",
+    });
   },
   "nothing to go on"() {
     assert.equal(find(undefined, page, now), null);

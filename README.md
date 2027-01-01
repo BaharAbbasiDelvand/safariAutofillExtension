@@ -30,4 +30,33 @@ If you applied two weeks ago and nothing has happened since, it reminds you to f
 
 Safari kept resetting and wiping my profiles, so the Mac app now keeps a backup. You can also make an account to sync everything, or skip that and use it as a guest.
 
+## Installing it
+
+It's not on the App Store, so you have to build it yourself. You need Xcode and a Mac on macOS 27, which is the only version I've tried it on.
+
+1. Download the project:
+
+   ```bash
+   git clone https://github.com/BaharAbbasiDelvand/safariAutofillExtension.git
+   cd safariAutofillExtension
+   ```
+
+2. Open `extension/config.js` and make both values empty (`""`). Those are for my own sync setup. Everything else works without them, or you can add your own (see below).
+
+3. Build it. This also opens the app when it's done:
+
+   ```bash
+   ./scripts/build-safari.sh
+   ```
+
+4. In Safari, go to Settings > Advanced and turn on "Show features for web developers". Then go to the Developer tab and turn on "Allow unsigned extensions".
+
+5. Go to Settings > Extensions and turn on Resume Autofill. When Safari asks which websites it can use, allow the job sites you apply on, or all of them if you don't want to be asked every time.
+
+Safari turns off unsigned extensions every time you quit it, so you'd have to redo step 4. Signing it should fix that. Add your Apple ID in Xcode under Settings > Accounts before you build, and the script will use it.
+
+### Setting up sync
+
+This part is optional. Sync uses Supabase, and the free plan is enough. The steps are in [supabase/README.md](supabase/README.md). Once your project URL and publishable key are in `extension/config.js`, build it again and the popup will let you make an account.
+
 The names and companies in the screenshots are made up.

@@ -1210,7 +1210,18 @@ function ensureStyles() {
   (document.head ?? document.documentElement).append(style);
 }
 
-function toast(message) {
+async function duplicateNotice() {
+  try {
+    const { applications } = await api.storage.local.get("applications");
+    const match = globalThis.raDuplicates.find(applications, { url: applicationUrl(), ...jobInfo() });
+    return match && globalThis.raDuplicates.describe(match);
+  } catch (error) {
+    console.warn("Resume Autofill: couldn't check for earlier applications", error);
+    return null;
+  }
+}
+
+function toast(message, notice = null) {
   document.getElementById("ra-toast-host")?.remove();
   const host = document.createElement("div");
   host.id = "ra-toast-host";
@@ -1224,6 +1235,11 @@ function toast(message) {
       color: #fff; background: #1d1d1f; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
     }
     .title { font-weight: 600; margin-bottom: 2px; }
+    .notice {
+      margin-top: 10px; padding: 9px 11px; border-radius: 10px; overflow-wrap: anywhere;
+      color: #3a3340; background: linear-gradient(135deg, #ffe3c7, #fbc9d8);
+    }
+    .notice div { font-size: 12px; color: #5f4f5c; }
   `;
   const box = document.createElement("div");
   box.className = "toast";
@@ -1233,10 +1249,20 @@ function toast(message) {
   const body = document.createElement("div");
   body.textContent = message;
   box.append(title, body);
+  if (notice) {
+    const warning = document.createElement("div");
+    warning.className = "notice";
+    const heading = document.createElement("strong");
+    heading.textContent = notice.title;
+    const detail = document.createElement("div");
+    detail.textContent = notice.detail;
+    warning.append(heading, detail);
+    box.append(warning);
+  }
   shadow.append(style, box);
   box.addEventListener("click", () => host.remove());
   document.documentElement.append(host);
-  setTimeout(() => host.remove(), 8000);
+  setTimeout(() => host.remove(), notice ? 15000 : 8000);
 }
 
 function summary({ filled, corrected = 0, check, profileName }) {
@@ -1615,8 +1641,8 @@ api.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
     if (result.found) {
-      toast(summary(result));
       sendResponse(result);
+      duplicateNotice().then((notice) => toast(summary(result), notice));
     }
   });
   return true;
@@ -1630,7 +1656,7 @@ async function startAutoFill() {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const result = await run(false);
-      if (result.filled) toast(summary(result));
+      if (result.filled) toast(summary(result), await duplicateNotice());
     }, 700);
   };
   schedule();

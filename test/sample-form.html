@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta property="og:site_name" content="Birch Labs">
   <title>Sample job application</title>
   <style>
     body { font-family: -apple-system, sans-serif; max-width: 640px; margin: 24px auto; }
@@ -87,8 +88,16 @@
 
   <script src="shim.js"></script>
   <script src="../extension/job-title.js"></script>
+  <script src="../extension/followups.js"></script>
+  <script src="../extension/duplicates.js"></script>
   <script src="../extension/content.js"></script>
   <script>
+    if (location.search.includes("applied")) {
+      const sent = new Date(Date.now() - 10 * 86400000).toISOString();
+      TEST_STORAGE.applications = [
+        { id: "earlier", url: "https://example.com/jobs/1", company: "Birch Labs Inc.", role: "Frontend Developer", status: "interviewing", appliedAt: sent, lastFilledAt: sent },
+      ];
+    }
     if (location.search.includes("run")) runFill();
   </script>
 </body>

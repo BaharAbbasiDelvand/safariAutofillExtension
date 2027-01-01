@@ -15,7 +15,7 @@ globalThis.raAuth = (() => {
 
   async function call(path, { method = "POST", body, token, headers = {} } = {}) {
     const { url, key } = config();
-    if (!configured()) throw new Error("Cloud sync isn't set up yet. Add your Supabase details to config.js.");
+    if (!configured()) throw new Error("Cloud sync isn't set up yet. Add your Supabase details to config.local.js.");
     let response;
     try {
       response = await fetch(`${url}${path}`, {

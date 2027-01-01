@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta property="og:site_name" content="Birch Labs">
+  <title>Data Analyst - Birch Labs</title>
+  <style>
+    body { max-width: 860px; margin: 0 auto; padding: 36px 40px; font: 15px/1.4 -apple-system, sans-serif; color: #26242b; background: #ffffff; }
+    h1 { margin: 0; font-size: 28px; }
+    p { margin: 4px 0 26px; color: #6b6672; }
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 24px; }
+    label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; }
+    input, select { box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px; font: inherit; color: inherit; background: #ffffff; border: 1px solid #d5d1da; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Data Analyst</h1>
+  <p>Birch Labs · Toronto, ON</p>
+  <form>
+    <div><label for="first_name">First name *</label><input type="text" id="first_name" name="first_name" required></div>
+    <div><label for="last_name">Last name *</label><input type="text" id="last_name" name="last_name" required></div>
+    <div><label for="email">Email *</label><input type="email" id="email" name="email" required></div>
+    <div><label for="phone">Phone</label><input type="tel" id="phone" name="phone"></div>
+    <div><label for="city">City</label><input type="text" id="city" name="city" value="Ottawa"></div>
+    <div><label for="linkedin">LinkedIn URL</label><input type="url" id="linkedin" name="linkedin"></div>
+    <div><label for="company">Current company</label><input type="text" id="company" name="org"></div>
+    <div><label for="title">Current title</label><input type="text" id="title" name="current_title"></div>
+    <div>
+      <label for="authorized">Are you legally authorized to work in Canada? *</label>
+      <select id="authorized" name="authorized" required><option value="">Select...</option><option>Yes</option><option>No</option></select>
+    </div>
+    <div><label for="hear">How did you hear about us? *</label><input type="text" id="hear" name="hear" required></div>
+  </form>
+  <script src="shim.js"></script>
+  <script src="../extension/job-title.js"></script>
+  <script src="../extension/followups.js"></script>
+  <script src="../extension/duplicates.js"></script>
+  <script src="../extension/content.js"></script>
+  <script>
+    const sent = new Date(Date.now() - 10 * 86400000).toISOString();
+    TEST_STORAGE.applications = [
+      { id: "earlier", url: "https://example.com/jobs/1", company: "Birch Labs", role: "Frontend Developer", status: "interviewing", appliedAt: sent, lastFilledAt: sent },
+    ];
+    runFill();
+  </script>
+</body>
+</html>

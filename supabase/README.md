@@ -22,12 +22,13 @@ The extension signs you in with an email and password, so no emails need to be s
 1. Open **Authentication** → **Sign In / Providers** → **Email**.
 2. Make sure **Enable Email provider** is on.
 3. Turn **Confirm email** off and click **Save**. With it on, Supabase tries to email a confirmation link, which needs SMTP.
-4. In the extension popup, click **Sign in to save to the cloud**, enter your email and a password of at least 6 characters, and click **New here? Create account**. Next time just click **Sign in**.
 
 ## 4. Connect the extension
 
 1. Open **Project Settings** → **API Keys** (older projects: **Settings** → **API**).
 2. Copy the **Project URL** and the **publishable** key (older projects call it the **anon public** key).
 3. Paste them into [`extension/config.js`](../extension/config.js).
+4. Build the extension again with `./scripts/build-safari.sh`.
+5. Open the popup, pick **Create account**, and enter your email and a password of at least 6 characters. Next time use **Sign in**.
 
 The publishable key is meant to ship inside apps; the row level security rules are what protect your data. **Never** paste the **secret** or **service_role** key into the extension or the repo: it bypasses those rules.

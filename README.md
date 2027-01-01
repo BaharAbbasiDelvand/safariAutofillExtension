@@ -16,7 +16,7 @@ On job sites like Greenhouse, Lever, Workday and Ashby it can start filling as s
 
 You can have more than one profile, which helps if you're applying to different kinds of jobs. Each one has its own resume, its own answers and its own color.
 
-If you don't want to type a whole profile out, upload your resume as a PDF and it pulls out your details, jobs and languages. You get to go through what it found before anything is added.
+If you don't want to type a whole profile out, upload your resume (PDF or Word) and it pulls out your details, jobs and languages. You get to go through what it found before anything is added.
 
 ## Keeping track of them
 
@@ -56,5 +56,31 @@ Safari turns off unsigned extensions every time you quit it, so you'd have to re
 ### Setting up sync
 
 This part is optional and everything else works without it. Sync uses Supabase, and the free plan is enough. The steps are in [supabase/README.md](supabase/README.md). Your project URL and key go in a file called `config.local.js`, which git ignores so it stays on your Mac. After that, build it again and the popup will let you make an account.
+
+## How it works
+
+Every job site names its boxes differently, so for each one it looks at the label, the placeholder and whatever else the page says about it, then matches that to something in your profile. If it can't tell what a required question is asking, it leaves it blank and marks it instead of guessing.
+
+Workday was the annoying one. Its dropdowns aren't real dropdowns, so the extension has to open the menu, scroll until it finds the right option and click it like a person would.
+
+The extension is plain JavaScript with no frameworks. There's also a small Mac app in Swift, which Safari needs anyway, and it's what reads your resume and keeps the backup. Sync is a Supabase database where each account can only see its own data. If you use it on two Macs, it merges the changes so the newest status and notes win.
+
+The main code is in `extension/`, the Mac app is in `safari/` and the database setup is in `supabase/`.
+
+## Testing it
+
+The tests only need Node:
+
+```bash
+for file in test/*.test.js; do node "$file"; done
+```
+
+There are also practice forms in `test/`, so you can try the filling part without opening a real application. Run this from the project folder:
+
+```bash
+python3 -m http.server 8765
+```
+
+Then open [localhost:8765/test/demo-form.html](http://localhost:8765/test/demo-form.html) and it fills itself in with a fake person.
 
 The names and companies in the screenshots are made up.

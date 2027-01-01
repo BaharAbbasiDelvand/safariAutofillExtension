@@ -41,22 +41,20 @@ It's not on the App Store, so you have to build it yourself. You need Xcode and 
    cd safariAutofillExtension
    ```
 
-2. Open `extension/config.js` and make both values empty (`""`). Those are for my own sync setup. Everything else works without them, or you can add your own (see below).
-
-3. Build it. This also opens the app when it's done:
+2. Build it. This also opens the app when it's done:
 
    ```bash
    ./scripts/build-safari.sh
    ```
 
-4. In Safari, go to Settings > Advanced and turn on "Show features for web developers". Then go to the Developer tab and turn on "Allow unsigned extensions".
+3. In Safari, go to Settings > Advanced and turn on "Show features for web developers". Then go to the Developer tab and turn on "Allow unsigned extensions".
 
-5. Go to Settings > Extensions and turn on Resume Autofill. When Safari asks which websites it can use, allow the job sites you apply on, or all of them if you don't want to be asked every time.
+4. Go to Settings > Extensions and turn on Resume Autofill. When Safari asks which websites it can use, allow the job sites you apply on, or all of them if you don't want to be asked every time.
 
-Safari turns off unsigned extensions every time you quit it, so you'd have to redo step 4. Signing it should fix that. Add your Apple ID in Xcode under Settings > Accounts before you build, and the script will use it.
+Safari turns off unsigned extensions every time you quit it, so you'd have to redo step 3. Signing it should fix that. Add your Apple ID in Xcode under Settings > Accounts before you build, and the script will use it.
 
 ### Setting up sync
 
-This part is optional. Sync uses Supabase, and the free plan is enough. The steps are in [supabase/README.md](supabase/README.md). Once your project URL and publishable key are in `extension/config.js`, build it again and the popup will let you make an account.
+This part is optional and everything else works without it. Sync uses Supabase, and the free plan is enough. The steps are in [supabase/README.md](supabase/README.md). Your project URL and key go in a file called `config.local.js`, which git ignores so it stays on your Mac. After that, build it again and the popup will let you make an account.
 
 The names and companies in the screenshots are made up.

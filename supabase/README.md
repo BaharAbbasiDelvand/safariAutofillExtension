@@ -27,7 +27,13 @@ The extension signs you in with an email and password, so no emails need to be s
 
 1. Open **Project Settings** → **API Keys** (older projects: **Settings** → **API**).
 2. Copy the **Project URL** and the **publishable** key (older projects call it the **anon public** key).
-3. Paste them into [`extension/config.js`](../extension/config.js).
+3. From the project folder, make your own copy of the settings file:
+
+   ```bash
+   cp extension/config.js config.local.js
+   ```
+
+   Paste both values into `config.local.js`. Git ignores that file, so your details stay on your Mac.
 4. Build the extension again with `./scripts/build-safari.sh`.
 5. Open the popup, pick **Create account**, and enter your email and a password of at least 6 characters. Next time use **Sign in**.
 

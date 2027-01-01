@@ -336,7 +336,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "res=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nstamp=${CURRENT_PROJECT_VERSION:-1}\n[ $stamp -gt 1 ] 2>/dev/null || stamp=$(( ($(date +%s) / 60) % 60000 ))\ncontent=$(cat \"$res/manifest.json\")\nprintf '%s\\n' \"$content\" | sed -E \"s/(\\\"version\\\": *\\\"[0-9]+\\.[0-9]+)\\.[0-9]+\\\"/\\1.${stamp}\\\"/\" > \"$res/manifest.json\"\nfor page in options popup applications; do\n  content=$(cat \"$res/$page.html\")\n  printf '%s\\n' \"$content\" | sed -E \"s/(src=\\\"[a-z-]+\\.js)(\\?v=[0-9]+)?\\\"/\\1?v=${stamp}\\\"/g; s/(href=\\\"[a-z-]+\\.css)(\\?v=[0-9]+)?\\\"/\\1?v=${stamp}\\\"/g\" > \"$res/$page.html\"\ndone\n";
+			shellScript = "res=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nconfig=\"${PROJECT_DIR}/../../config.local.js\"\n[ -f \"$config\" ] || config=\"${PROJECT_DIR}/../../extension/config.js\"\ncat \"$config\" > \"$res/config.js\"\nstamp=${CURRENT_PROJECT_VERSION:-1}\n[ $stamp -gt 1 ] 2>/dev/null || stamp=$(( ($(date +%s) / 60) % 60000 ))\ncontent=$(cat \"$res/manifest.json\")\nprintf '%s\\n' \"$content\" | sed -E \"s/(\\\"version\\\": *\\\"[0-9]+\\.[0-9]+)\\.[0-9]+\\\"/\\1.${stamp}\\\"/\" > \"$res/manifest.json\"\nfor page in options popup applications; do\n  content=$(cat \"$res/$page.html\")\n  printf '%s\\n' \"$content\" | sed -E \"s/(src=\\\"[a-z-]+\\.js)(\\?v=[0-9]+)?\\\"/\\1?v=${stamp}\\\"/g; s/(href=\\\"[a-z-]+\\.css)(\\?v=[0-9]+)?\\\"/\\1?v=${stamp}\\\"/g\" > \"$res/$page.html\"\ndone\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
